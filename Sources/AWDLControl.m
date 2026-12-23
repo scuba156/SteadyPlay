@@ -93,7 +93,7 @@ static NSString *run_action(AWDLAction action)
     _state = current_state();
     if (!permissionReady) {
         _lastError = _restorePending && _state != AWDLUp
-            ? @"Set up AWDL control to restore awdl0." : nil;
+            ? @"Set up Stream Smoothing to restore awdl0." : nil;
         return AWDLNoChange;
     }
     AWDLAction action = awdl_action(_state, suppress, _restorePending, forceUp);

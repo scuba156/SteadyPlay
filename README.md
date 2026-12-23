@@ -1,36 +1,36 @@
 # SteadyPlay
 
-A macOS menu bar app that pauses Apple Wireless Direct Link while you stream a game. It runs on Intel and Apple Silicon Macs with macOS 13 or later.
+A macOS menu bar app that can reduce game-stream stutter by pausing nearby Apple connections. It runs on Intel and Apple Silicon Macs with macOS 13 or later.
 
 ## Install
 
 1. If you’re replacing a previous copy, choose **Quit SteadyPlay** from its menu. Your existing app rules, process selections and recent activity carry over.
-2. Open the DMG and drag **SteadyPlay.app** onto the **Applications** shortcut. Open the installed copy. If you want SteadyPlay to pause AWDL, choose **Set Up AWDL** when prompted and approve the macOS administrator prompt.
+2. Open the DMG and drag **SteadyPlay.app** onto the **Applications** shortcut. Open the installed copy. To enable **Stream Smoothing**, choose **Set Up Stream Smoothing** when prompted and approve the macOS administrator prompt.
 3. Turn on **Open at Login** in **Settings → General** if you want SteadyPlay to start automatically. macOS may show **Allow Open at Login…** if it needs your approval.
 
-Setup gives your account passwordless permission for the two AWDL commands, /sbin/ifconfig awdl0 up and /sbin/ifconfig awdl0 down. The app uses a validated sudoers drop-in. Use **Settings → General → Reset AWDL Permissions** to remove the rule SteadyPlay added. You can retry with **Set Up AWDL Control** after fixing a reported sudoers issue.
+Stream Smoothing controls Apple Wireless Direct Link (AWDL). Setup gives your account passwordless permission for two commands, /sbin/ifconfig awdl0 up and /sbin/ifconfig awdl0 down. The app uses a validated sudoers drop-in. Use **Settings → General → Reset Stream Smoothing Permissions** to remove the rule SteadyPlay added. You can retry with **Set Up Stream Smoothing** after fixing a reported sudoers issue.
 
 The app is ad-hoc signed. If macOS blocks it because it cannot verify the developer, Apple describes the per-app **Open Anyway** option in [Privacy & Security](https://support.apple.com/en-au/102445).
 
 ## Use
 
-- The **wireless controller** icon means awdl0 is up. A **slashed controller** means it is down. A **circled question mark** means macOS is currently unable to report the interface. Hover over the icon or open the menu to read the status.
-- **Automatic** is the default. The menu shows the current AWDL state, stream activity and Game Mode status. **Pause AWDL Automation** brings the interface up on demand. **Keep AWDL Down** overrides detection until you choose another mode. Select **Automatic** to let streams control it again.
-- If SteadyPlay lowered AWDL, it restores the interface after the last stream has cleared. Dedicated detectors have about three seconds of grace. Traffic-based detection also has a quiet period before the stream clears.
-- **Quit SteadyPlay** releases control and restores AWDL if the app lowered it.
+- The **wireless controller** icon means nearby Apple connections are on. A **slashed controller** means they are paused. A **circled question mark** means macOS is currently unable to report their status. Hover over the icon or open the menu to read the status.
+- **Automatic** is the default. The menu shows nearby connection status, stream activity and Game Mode status. **Pause Stream Smoothing** turns nearby Apple connections back on. **Keep Nearby Apple Connections Paused** overrides detection until you choose another mode. Select **Automatic** to resume using app rules.
+- SteadyPlay restores connections it paused after the last qualifying app or stream ends. Dedicated detectors have about three seconds of grace. Traffic-based detection also has a quiet period before the stream clears.
+- **Quit SteadyPlay** restores nearby Apple connections if the app paused them.
 
-AirDrop and other Apple peer-to-peer features may be unavailable while AWDL is down. The regular Wi-Fi interface stays enabled. If you force-quit the app while AWDL is down, reopen it and choose **Pause AWDL Automation** to restore it immediately.
+AirDrop and other Apple peer-to-peer features may be unavailable while nearby Apple connections are paused. Regular Wi-Fi stays enabled. If you force-quit SteadyPlay while it has paused those connections, reopen it and choose **Pause Stream Smoothing** to restore them.
 
 ## Settings
 
-- **Apps** has one row per configured app. Choose **Add App…** to pick a running app or browse for an installed one. Under **Pause AWDL**, choose **While Open** to pause AWDL whenever the app runs, **While Streaming** to pause it during a session, or **Off** to leave AWDL alone for that app. Set **Game Mode** independently in the next column.
-- **While Streaming** uses dedicated signals for Steam Remote Play, Nightjar and Moonlight, and incoming traffic for other apps. Steam, Nightjar and Moonlight also offer **While Streaming (Traffic)** in the AWDL column. Existing combinations of dedicated and manual detection stay selected until you choose a new rule.
-- Select an app and open **Processes…** to choose which executables count for traffic-based detection. Start a session first if a helper appears only during a connection. Clear all selections to watch all detected processes. Your selection is saved when the helpers restart and applies to traffic detection for both AWDL and Game Mode.
-- **General** contains Open at Login, the current AWDL override and AWDL permission setup. **Activity** shows the last 25 events, including stream detection, AWDL changes, Game Mode changes and errors. History is saved locally across restarts.
+- **Apps** has one row per configured app. Choose **Add App…** to pick a running app or browse for an installed one. Under **Stream Smoothing**, choose **While Open** to pause nearby Apple connections whenever the app runs, **While Streaming** to pause them during a session, or **Off** to skip smoothing for that app. Set **Game Mode** independently in the next column.
+- **While Streaming** uses dedicated signals for Steam Remote Play, Nightjar and Moonlight, and incoming traffic for other apps. Steam, Nightjar and Moonlight also offer **While Streaming (Traffic)** under **Stream Smoothing**. Existing combinations of dedicated and manual detection stay selected until you choose a new rule.
+- Select an app and open **Processes…** to choose which executables count for traffic-based detection. Start a session first if a helper appears only during a connection. Clear all selections to watch all detected processes. Your selection is saved when the helpers restart and applies to traffic detection for both Stream Smoothing and Game Mode.
+- **General** contains Open at Login, the Stream Smoothing mode and permission setup. **Activity** shows the last 25 events, including stream detection, nearby connection changes, Game Mode changes and errors. History is saved locally across restarts.
 
 ## Game Mode
 
-On an Apple silicon Mac with macOS 14 or later, open **Settings → Apps** and use the **Game Mode** column. Each app starts with **Off**. Choose **While Streaming** to use the Steam Remote Play, Nightjar or Moonlight detector where available. Other apps and unavailable detectors use the shared traffic sampler. Choose **While Open** to use the client’s running state. These choices work independently of AWDL controls.
+On an Apple silicon Mac with macOS 14 or later, open **Settings → Apps** and use the **Game Mode** column. Each app starts with **Off**. Choose **While Streaming** to use the Steam Remote Play, Nightjar or Moonlight detector where available. Other apps and unavailable detectors use the shared traffic sampler. Choose **While Open** to use the client’s running state. These choices work independently of Stream Smoothing.
 
 SteadyPlay restores the previous Game Mode policy after the last qualifying app or stream ends or when you quit. Reopen SteadyPlay after a force-quit so it can recover any pending restoration. If you change the system policy during an override, SteadyPlay lets that change take effect for the rest of the session. The menu shows Game Mode status or an error.
 
@@ -58,7 +58,7 @@ If Nightjar is running and the menu says **Nightjar log unavailable**, use **Set
 
 ## Uninstall
 
-Turn off **Open at Login** if enabled and quit SteadyPlay. To remove the AWDL permission it set up, run the following command from Terminal before moving the app to the Bin. Adjust the path if you installed it in a different folder.
+Turn off **Open at Login** if enabled and quit SteadyPlay. To remove the Stream Smoothing permission it set up, run the following command from Terminal before moving the app to the Bin. Adjust the path if you installed it in a different folder.
 
 ~~~sh
 "/Applications/SteadyPlay.app/Contents/MacOS/SteadyPlay" --remove-awdl-access

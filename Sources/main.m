@@ -195,12 +195,12 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     _statusItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     _statusItem.button.imagePosition = NSImageOnly;
     _statusItem.button.imageScaling = NSImageScaleProportionallyDown;
-    [self updateStatusButton:AWDLUnavailable label:@"SteadyPlay · Checking awdl0…"];
+    [self updateStatusButton:AWDLUnavailable label:@"SteadyPlay · Checking nearby Apple connections…"];
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"SteadyPlay"];
     menu.autoenablesItems = NO;
     _statusItem.menu = menu;
 
-    _stateItem = [self addItem:@"Checking awdl0…" action:NULL toMenu:menu];
+    _stateItem = [self addItem:@"Checking nearby Apple connections…" action:NULL toMenu:menu];
     _activityItem = [self addItem:@"Checking streams…" action:NULL toMenu:menu];
     _runningAppsItem = [self addItem:@"" action:NULL toMenu:menu];
     _runningAppsItem.hidden = YES;
@@ -208,14 +208,14 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     _trafficItem.hidden = YES;
     _gameModeItem = [self addItem:@"" action:NULL toMenu:menu];
     _gameModeItem.hidden = YES;
-    _errorItem = [self addItem:@"Show control error…" action:@selector(showError:) toMenu:menu];
+    _errorItem = [self addItem:@"Show Stream Smoothing Error…" action:@selector(showError:) toMenu:menu];
     _errorItem.hidden = YES;
     [menu addItem:NSMenuItem.separatorItem];
 
     _modeItems = @[
         [self addItem:@"Automatic" action:@selector(selectMode:) toMenu:menu],
-        [self addItem:@"Pause AWDL Automation" action:@selector(selectMode:) toMenu:menu],
-        [self addItem:@"Keep AWDL Down" action:@selector(selectMode:) toMenu:menu]
+        [self addItem:@"Pause Stream Smoothing" action:@selector(selectMode:) toMenu:menu],
+        [self addItem:@"Keep Nearby Apple Connections Paused" action:@selector(selectMode:) toMenu:menu]
     ];
     [_modeItems enumerateObjectsUsingBlock:^(NSMenuItem *item, NSUInteger index, BOOL *stop) {
         (void)stop;
@@ -274,15 +274,15 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     [_settings refreshGeneral];
     [NSApp activateIgnoringOtherApps:YES];
     NSAlert *alert = [NSAlert new];
-    alert.messageText = @"Allow SteadyPlay to pause AWDL?";
+    alert.messageText = @"Set up Stream Smoothing?";
     alert.informativeText =
-        @"Apple Wireless Direct Link (AWDL) connects nearby Apple devices for features like AirDrop. "
-        @"Pausing it can reduce stream stutter. Regular Wi-Fi stays enabled, and AirDrop may be temporarily unavailable.\n\n"
-        @"SteadyPlay can pause AWDL while an app is open or streaming, based on your rules in Settings → Apps. "
-        @"If it paused AWDL, it turns it back on when the activity ends or you quit. You can also control AWDL from the menu bar.\n\n"
-        @"Set Up AWDL asks for administrator approval so your account can run the two commands that turn awdl0 "
-        @"off and back on without a password each time. Choose Later to skip setup and return to it in Settings → General.";
-    [alert addButtonWithTitle:@"Set Up AWDL"];
+        @"SteadyPlay can reduce stream stutter by temporarily pausing the nearby Apple connections used by features like AirDrop. "
+        @"Regular Wi-Fi stays enabled, and AirDrop may be temporarily unavailable.\n\n"
+        @"Choose apps in Settings → Apps. SteadyPlay can pause nearby connections while those apps are open or streaming. "
+        @"It restores the connections it paused when the activity ends or you quit.\n\n"
+        @"Set Up Stream Smoothing asks for administrator approval so your account can run the two commands that turn "
+        @"the awdl0 interface off and back on without a password each time. Choose Later to skip setup and return to it in Settings → General.";
+    [alert addButtonWithTitle:@"Set Up Stream Smoothing"];
     [alert addButtonWithTitle:@"Later"];
     if ([alert runModal] != NSAlertFirstButtonReturn) {
         _permissionSetupInProgress = NO;
@@ -305,8 +305,8 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     _permissionSetupInProgress = YES;
     [_settings refreshGeneral];
     NSAlert *alert = [NSAlert new];
-    alert.messageText = @"Reset AWDL permissions?";
-    alert.informativeText = @"SteadyPlay will restore AWDL if it paused it, then ask for administrator approval "
+    alert.messageText = @"Reset Stream Smoothing permissions?";
+    alert.informativeText = @"SteadyPlay will restore nearby Apple connections if it paused them, then ask for administrator approval "
         @"to remove the permission rule it added for your account. Permissions from other rules on this Mac still apply.";
     [alert addButtonWithTitle:@"Cancel"];
     [alert addButtonWithTitle:@"Reset Permissions"];
@@ -328,7 +328,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
             BOOL ready = awdl_permission_ready();
             BOOL rulePresent = awdl_permission_rule_present();
             if (enable && !error && !ready) {
-                error = @"macOS could not confirm permission for both AWDL commands.";
+                error = @"macOS could not confirm permission to turn awdl0 off and back on.";
             }
             dispatch_async(dispatch_get_main_queue(), ^{
                 self->_permissionSetupInProgress = NO;
@@ -343,7 +343,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
                     dispatch_async(self->_worker, ^{
                         [self->_history recordMessage:[@"AWDL permission error · " stringByAppendingString:error]];
                     });
-                    [self alert:enable ? @"AWDL permission setup failed" : @"Could not reset AWDL permissions"
+                    [self alert:enable ? @"Could not set up Stream Smoothing" : @"Could not reset Stream Smoothing permissions"
                          detail:error];
                 }
                 if (completion) {
@@ -655,15 +655,15 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
 - (NSString *)awdlPermissionStatus
 {
     if (_permissionSetupInProgress) {
-        return @"Updating AWDL permissions…";
+        return @"Updating Stream Smoothing permissions…";
     }
     if (!_permissionChecked) {
-        return @"Checking AWDL permission…";
+        return @"Checking Stream Smoothing permissions…";
     }
     if (!_permissionReady) {
-        return @"AWDL control needs administrator approval.";
+        return @"Stream Smoothing needs administrator approval.";
     }
-    return _permissionRulePresent ? @"AWDL control is ready." : @"AWDL control uses an existing rule on this Mac.";
+    return _permissionRulePresent ? @"Stream Smoothing is ready." : @"Stream Smoothing uses an existing permission on this Mac.";
 }
 
 - (BOOL)canSetUpAWDL
@@ -892,7 +892,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
         NSString *reason = nil;
         if (action == AWDLTakeDown) {
             if (mode == ModeKeepDown) {
-                reason = @"Keep AWDL Down";
+                reason = @"Keep Nearby Apple Connections Paused";
             } else if (activeSources.count) {
                 NSArray<NSString *> *names = [activeSources.allValues sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
                 reason = [names componentsJoinedByString:@" + "];
@@ -901,13 +901,13 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
             }
         } else if (action == AWDLBringUp) {
             if (forceUp) {
-                reason = @"Automation paused";
+                reason = @"Stream Smoothing paused";
             } else if (reset) {
                 reason = @"Watch settings changed";
             } else if (self->_lastActivityAt > 0) {
                 reason = @"Watched activity ended";
             } else {
-                reason = @"Restored earlier AWDL state";
+                reason = @"Returned to the previous connection state";
             }
         }
         [self->_history recordSources:activeSources state:state action:action reason:reason error:error];
@@ -983,8 +983,9 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     trafficActivity:(NSString *)trafficActivity
               error:(NSString *)error
 {
-    NSString *label = state == AWDLUp ? @"Up" : state == AWDLDown ? @"Down" : @"Unavailable";
-    _stateItem.title = [@"awdl0 · " stringByAppendingString:label];
+    NSString *label = state == AWDLUp ? @"Nearby Apple connections on"
+        : state == AWDLDown ? @"Nearby Apple connections paused" : @"Nearby connection status unavailable";
+    _stateItem.title = label;
     [self updateStatusButton:state label:[@"SteadyPlay · " stringByAppendingString:label]];
     _activityItem.title = activity ?: @"";
     _activityItem.hidden = activity == nil;
@@ -1012,8 +1013,8 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
 - (void)showError:(id)sender
 {
     (void)sender;
-    [self alert:@"SteadyPlay could not change awdl0"
-         detail:[NSString stringWithFormat:@"%@\n\nIf sudo requests a password, open Settings → General and choose Set Up AWDL Control.", _error]];
+    [self alert:@"SteadyPlay could not change nearby Apple connections"
+         detail:[NSString stringWithFormat:@"%@\n\nIf sudo requests a password, open Settings → General and choose Set Up Stream Smoothing.", _error]];
 }
 
 - (void)quit:(id)sender
@@ -1060,8 +1061,8 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
             if (awdlFailure || gameModeFailure) {
                 [NSApp activateIgnoringOtherApps:YES];
                 NSAlert *alert = [NSAlert new];
-                alert.messageText = awdlFailure && gameModeFailure ? @"AWDL and Game Mode could not be restored"
-                    : awdlFailure ? @"AWDL could not be restored" : @"Game Mode could not be restored";
+                alert.messageText = awdlFailure && gameModeFailure ? @"Nearby Apple connections and Game Mode could not be restored"
+                    : awdlFailure ? @"Nearby Apple connections could not be restored" : @"Game Mode could not be restored";
                 alert.informativeText = awdlFailure && gameModeFailure
                     ? [@[awdlFailure, gameModeFailure] componentsJoinedByString:@"\n\n"] : awdlFailure ?: gameModeFailure;
                 [alert addButtonWithTitle:@"Keep Running"];

@@ -130,7 +130,7 @@ static NSString *rule_title(AppRule rule)
     _table.usesAlternatingRowBackgroundColors = YES;
     _table.columnAutoresizingStyle = NSTableViewFirstColumnOnlyAutoresizingStyle;
     [_table setAccessibilityLabel:@"App rules"];
-    NSArray<NSString *> *titles = @[@"App", @"Pause AWDL", @"Game Mode"];
+    NSArray<NSString *> *titles = @[@"App", @"Stream Smoothing", @"Game Mode"];
     NSArray<NSNumber *> *widths = @[@180, @224, @174];
     for (NSUInteger index = 0; index < titles.count; index++) {
         NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:titles[index]];
@@ -182,16 +182,16 @@ static NSString *rule_title(AppRule rule)
     _awdlMode = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     _awdlMode.target = self;
     _awdlMode.action = @selector(changeAWDLMode:);
-    [_awdlMode setAccessibilityLabel:@"AWDL control"];
+    [_awdlMode setAccessibilityLabel:@"Stream Smoothing"];
     add_choice(_awdlMode, @"Automatic", 0);
-    add_choice(_awdlMode, @"Pause AWDL Automation", 1);
-    add_choice(_awdlMode, @"Keep AWDL Down", 2);
-    NSStackView *mode = [NSStackView stackViewWithViews:@[[NSTextField labelWithString:@"AWDL control"], _awdlMode]];
+    add_choice(_awdlMode, @"Pause Stream Smoothing", 1);
+    add_choice(_awdlMode, @"Keep Nearby Apple Connections Paused", 2);
+    NSStackView *mode = [NSStackView stackViewWithViews:@[[NSTextField labelWithString:@"Stream Smoothing"], _awdlMode]];
     mode.alignment = NSLayoutAttributeCenterY;
     mode.spacing = 14;
-    _permission = note(@"Checking AWDL permission…");
-    _setUp = [NSButton buttonWithTitle:@"Set Up AWDL Control…" target:_actions action:@selector(offerPermissionSetup:)];
-    _resetAWDL = [NSButton buttonWithTitle:@"Reset AWDL Permissions…" target:_actions action:@selector(offerPermissionReset:)];
+    _permission = note(@"Checking Stream Smoothing permissions…");
+    _setUp = [NSButton buttonWithTitle:@"Set Up Stream Smoothing…" target:_actions action:@selector(offerPermissionSetup:)];
+    _resetAWDL = [NSButton buttonWithTitle:@"Reset Stream Smoothing Permissions…" target:_actions action:@selector(offerPermissionReset:)];
     NSStackView *permission = [NSStackView stackViewWithViews:@[_setUp, _resetAWDL]];
     permission.alignment = NSLayoutAttributeCenterY;
     permission.spacing = 14;
@@ -204,7 +204,7 @@ static NSString *rule_title(AppRule rule)
     gameMode.alignment = NSLayoutAttributeCenterY;
     gameMode.spacing = 14;
     section(view, @[
-        _login, mode, note(@"SteadyPlay remembers your AWDL choice when it restarts."),
+        _login, mode, note(@"Pauses nearby Apple connections to reduce stream stutter."),
         _permission, permission, _gameModeSetupStatus, gameMode
     ]);
 }

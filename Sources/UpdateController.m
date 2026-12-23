@@ -257,7 +257,7 @@ static NSString *eligible_tag(NSDictionary *release, NSString *installed, BOOL i
     [NSApp activateIgnoringOtherApps:YES];
     NSAlert *alert = [NSAlert new];
     alert.messageText = [NSString stringWithFormat:@"SteadyPlay %@ is available", release.tag];
-    alert.informativeText = @"Install this update and reopen SteadyPlay? This releases any active AWDL and Game Mode overrides while the app restarts.";
+    alert.informativeText = @"Install this update and reopen SteadyPlay? This releases any changes made by Stream Smoothing and Game Mode while the app restarts.";
     [alert addButtonWithTitle:@"Update and Restart"];
     [alert addButtonWithTitle:@"Later"];
     if ([alert runModal] != NSAlertFirstButtonReturn) {
