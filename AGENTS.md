@@ -32,5 +32,6 @@
 
 ## Packaging and releases
 
+- Package a DMG only when the user requests a package or a release.
 - Include `SteadyPlay.app`, the `Applications` shortcut, `Source`, and `Read Me.md` in the DMG.
 - Publish a GitHub release only when the user explicitly requests one.
