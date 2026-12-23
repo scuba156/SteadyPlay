@@ -1,6 +1,7 @@
 #import "SettingsWindow.h"
 #import "TrafficMonitor.h"
 #import "UpdateController.h"
+#import "UpdateInstaller.h"
 #import <ServiceManagement/ServiceManagement.h>
 
 @implementation SettingsApp
@@ -226,6 +227,8 @@ static NSString *rule_title(AppRule rule)
 - (void)addUpdatesTab
 {
     NSView *view = [self addTab:@"Updates"].view;
+    NSString *version = installed_release_version(NSBundle.mainBundle);
+    NSTextField *installedVersion = note([NSString stringWithFormat:@"Installed version: %@", version ?: @"Unknown"]);
     _automaticUpdates = [NSButton checkboxWithTitle:@"Check for updates automatically"
                                              target:self action:@selector(changeAutomaticUpdates:)];
     _prereleases = [NSButton checkboxWithTitle:@"Include pre-releases"
@@ -234,7 +237,7 @@ static NSString *rule_title(AppRule rule)
     _updateStatus = note(@"");
     _updateStatus.lineBreakMode = NSLineBreakByTruncatingTail;
     NSStackView *stack = section(view, @[
-        _automaticUpdates, note(@"Checks GitHub at launch and daily. You approve each update."), _prereleases,
+        installedVersion, _automaticUpdates, note(@"Checks GitHub at launch and daily. You approve each update."), _prereleases,
         _checkNow, _updateStatus
     ]);
     [_updateStatus.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
