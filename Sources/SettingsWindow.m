@@ -1,0 +1,505 @@
+#import "SettingsWindow.h"
+#import "TrafficMonitor.h"
+#import <ServiceManagement/ServiceManagement.h>
+
+@implementation SettingsApp
+@end
+
+static NSTextField *note(NSString *text)
+{
+    NSTextField *label = [NSTextField labelWithString:text];
+    label.textColor = NSColor.secondaryLabelColor;
+    return label;
+}
+
+static NSStackView *section(NSView *view, NSArray<NSView *> *content)
+{
+    NSStackView *stack = [NSStackView stackViewWithViews:content];
+    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    stack.alignment = NSLayoutAttributeLeading;
+    stack.spacing = 12;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [view addSubview:stack];
+    [NSLayoutConstraint activateConstraints:@[
+        [stack.topAnchor constraintEqualToAnchor:view.topAnchor constant:18],
+        [stack.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:20],
+        [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-20],
+        [stack.bottomAnchor constraintLessThanOrEqualToAnchor:view.bottomAnchor constant:-18]
+    ]];
+    return stack;
+}
+
+static void add_choice(NSPopUpButton *popup, NSString *title, NSInteger tag)
+{
+    [popup addItemWithTitle:title];
+    popup.lastItem.tag = tag;
+}
+
+static NSString *rule_title(AppRule rule)
+{
+    switch (rule) {
+        case AppRuleOff: return @"Off";
+        case AppRuleWhileOpen: return @"While Open";
+        case AppRuleWhileStreaming: return @"While Streaming";
+        case AppRuleTraffic: return @"While Streaming (Traffic)";
+        case AppRuleBuiltInAndOpen: return @"While Open + App Detection";
+        case AppRuleBuiltInAndTraffic: return @"App Detection + Traffic";
+    }
+}
+
+@interface SettingsWindow () <NSTableViewDataSource, NSTableViewDelegate, NSTabViewDelegate>
+@end
+
+@implementation SettingsWindow {
+    __weak id<SettingsActions> _actions;
+    NSTabView *_tabs;
+    NSTabViewItem *_generalTab;
+    NSTabViewItem *_activityTab;
+    NSTableView *_table;
+    NSArray<SettingsApp *> *_apps;
+    NSButton *_processesButton;
+    NSButton *_removeButton;
+    NSPopUpButton *_awdlMode;
+    NSButton *_login;
+    NSTextField *_permission;
+    NSButton *_setUp;
+    NSTextView *_history;
+    NSArray<NSDictionary<NSString *, id> *> *_entries;
+    NSDateFormatter *_dateFormat;
+}
+
+- (instancetype)initWithActions:(id<SettingsActions>)actions
+{
+    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 756, 506)
+        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
+        backing:NSBackingStoreBuffered defer:NO];
+    self = [super initWithWindow:window];
+    if (self) {
+        _actions = actions;
+        window.title = @"SteadyPlay Settings";
+        window.minSize = NSMakeSize(708, 420);
+        window.releasedWhenClosed = NO;
+        window.tabbingMode = NSWindowTabbingModeDisallowed;
+        [window center];
+
+        _tabs = [[NSTabView alloc] initWithFrame:NSInsetRect(window.contentView.bounds, 14, 10)];
+        _tabs.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+        _tabs.delegate = self;
+        [window.contentView addSubview:_tabs];
+        [self addAppsTab];
+        [self addGeneralTab];
+        [self addActivityTab];
+    }
+    return self;
+}
+
+- (NSTabViewItem *)addTab:(NSString *)title
+{
+    NSTabViewItem *item = [[NSTabViewItem alloc] initWithIdentifier:title];
+    item.label = title;
+    item.view = [[NSView alloc] initWithFrame:NSZeroRect];
+    [_tabs addTabViewItem:item];
+    return item;
+}
+
+- (void)addAppsTab
+{
+    NSView *view = [self addTab:@"Apps"].view;
+    _table = [[NSTableView alloc] initWithFrame:NSZeroRect];
+    _table.style = NSTableViewStyleInset;
+    _table.delegate = self;
+    _table.dataSource = self;
+    _table.rowHeight = 32;
+    _table.usesAlternatingRowBackgroundColors = YES;
+    _table.columnAutoresizingStyle = NSTableViewFirstColumnOnlyAutoresizingStyle;
+    [_table setAccessibilityLabel:@"App rules"];
+    NSArray<NSString *> *titles = @[@"App", @"Pause AWDL", @"Game Mode"];
+    NSArray<NSNumber *> *widths = @[@180, @224, @174];
+    for (NSUInteger index = 0; index < titles.count; index++) {
+        NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:titles[index]];
+        column.title = titles[index];
+        column.minWidth = index == 0 ? 140 : widths[index].doubleValue;
+        column.width = widths[index].doubleValue;
+        column.resizingMask = index == 0 ? NSTableColumnAutoresizingMask : 0;
+        [_table addTableColumn:column];
+    }
+
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+    scroll.borderType = NSBezelBorder;
+    scroll.hasVerticalScroller = YES;
+    scroll.documentView = _table;
+    NSButton *add = [NSButton buttonWithTitle:@"Add App…" target:self action:@selector(showAddMenu:)];
+    _removeButton = [NSButton buttonWithTitle:@"Remove App" target:self action:@selector(removeSelectedApp:)];
+    _processesButton = [NSButton buttonWithTitle:@"Processes…" target:self action:@selector(showProcesses:)];
+    NSStackView *buttons = [NSStackView stackViewWithViews:@[add, _removeButton, _processesButton]];
+    buttons.spacing = 8;
+    NSTextField *help = note(@"While Open acts whenever the app runs. While Streaming waits for a session.");
+    NSTextField *detection = note([_actions gameModeAvailable]
+        ? @"Steam, Nightjar and Moonlight have built-in detection. Other clients use incoming traffic."
+        : @"Game Mode requires an Apple silicon Mac with macOS 14 or later.");
+    NSStackView *layout = section(view, @[scroll, buttons, help, detection]);
+    [NSLayoutConstraint activateConstraints:@[
+        [scroll.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
+        [scroll.heightAnchor constraintGreaterThanOrEqualToConstant:200],
+        [layout.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-18]
+    ]];
+}
+
+- (void)addGeneralTab
+{
+    _generalTab = [self addTab:@"General"];
+    NSView *view = _generalTab.view;
+    _login = [NSButton checkboxWithTitle:@"Open at Login" target:_actions action:@selector(toggleLogin:)];
+
+    _awdlMode = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    _awdlMode.target = self;
+    _awdlMode.action = @selector(changeAWDLMode:);
+    [_awdlMode setAccessibilityLabel:@"AWDL control"];
+    add_choice(_awdlMode, @"Automatic", 0);
+    add_choice(_awdlMode, @"Pause AWDL Automation", 1);
+    add_choice(_awdlMode, @"Keep AWDL Down", 2);
+    NSStackView *mode = [NSStackView stackViewWithViews:@[[NSTextField labelWithString:@"AWDL control"], _awdlMode]];
+    mode.alignment = NSLayoutAttributeCenterY;
+    mode.spacing = 14;
+    _permission = note(@"Checking AWDL permission…");
+    _setUp = [NSButton buttonWithTitle:@"Set Up AWDL Control…" target:_actions action:@selector(offerPermissionSetup:)];
+    NSStackView *permission = [NSStackView stackViewWithViews:@[_permission, _setUp]];
+    permission.alignment = NSLayoutAttributeCenterY;
+    permission.spacing = 14;
+    section(view, @[
+        _login, mode, note(@"SteadyPlay remembers your AWDL choice when it restarts."),
+        permission
+    ]);
+}
+
+- (void)addActivityTab
+{
+    _activityTab = [self addTab:@"Activity"];
+    NSScrollView *scroll = [NSTextView scrollableTextView];
+    scroll.borderType = NSBezelBorder;
+    _history = (NSTextView *)scroll.documentView;
+    _history.editable = NO;
+    _history.textContainerInset = NSMakeSize(10, 10);
+    [_history setAccessibilityLabel:@"Recent activity"];
+    _dateFormat = [NSDateFormatter new];
+    _dateFormat.dateStyle = NSDateFormatterShortStyle;
+    _dateFormat.timeStyle = NSDateFormatterMediumStyle;
+    NSView *view = _activityTab.view;
+    NSStackView *layout = section(view, @[note(@"The 25 most recent events are saved on this Mac."), scroll]);
+    [NSLayoutConstraint activateConstraints:@[
+        [scroll.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
+        [scroll.heightAnchor constraintGreaterThanOrEqualToConstant:200],
+        [layout.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-18]
+    ]];
+}
+
+- (void)open
+{
+    [self reloadAppsSelecting:self.selectedApp.identifier];
+    [self refreshGeneral];
+    [NSApp activateIgnoringOtherApps:YES];
+    [self showWindow:nil];
+    [self.window makeKeyAndOrderFront:nil];
+    [self refreshActivity];
+}
+
+- (void)refreshGeneral
+{
+    NSInteger status = [_actions loginStatus];
+    _login.state = status == SMAppServiceStatusEnabled ? NSControlStateValueOn : NSControlStateValueOff;
+    _login.title = status == SMAppServiceStatusRequiresApproval ? @"Allow Open at Login…" : @"Open at Login";
+    [_awdlMode selectItemWithTag:[_actions awdlMode]];
+    _permission.stringValue = [_actions awdlPermissionStatus];
+    _setUp.enabled = [_actions canSetUpAWDL];
+}
+
+- (void)refreshActivity
+{
+    if (!self.window.isVisible || _tabs.selectedTabViewItem != _activityTab) {
+        return;
+    }
+    NSArray<NSDictionary<NSString *, id> *> *entries = [_actions activityEntries];
+    if ([entries isEqualToArray:_entries]) {
+        return;
+    }
+    _entries = entries;
+    NSMutableAttributedString *text = [NSMutableAttributedString new];
+    NSDictionary *dateStyle = @{
+        NSForegroundColorAttributeName: NSColor.secondaryLabelColor,
+        NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:12 weight:NSFontWeightRegular]
+    };
+    NSDictionary *messageStyle = @{
+        NSForegroundColorAttributeName: NSColor.labelColor,
+        NSFontAttributeName: [NSFont systemFontOfSize:13]
+    };
+    for (NSDictionary *entry in entries) {
+        NSString *date = [_dateFormat stringFromDate:entry[@"date"]];
+        [text appendAttributedString:[[NSAttributedString alloc] initWithString:date attributes:dateStyle]];
+        NSString *line = [NSString stringWithFormat:@"\n%@\n\n", entry[@"message"]];
+        [text appendAttributedString:[[NSAttributedString alloc] initWithString:line attributes:messageStyle]];
+    }
+    if (!text.length) {
+        [text appendAttributedString:[[NSAttributedString alloc] initWithString:@"No activity yet" attributes:dateStyle]];
+    }
+    [_history.textStorage setAttributedString:text];
+}
+
+- (void)tabView:(NSTabView *)tabView didSelectTabViewItem:(NSTabViewItem *)item
+{
+    (void)tabView;
+    if (item == _activityTab) {
+        [self refreshActivity];
+    } else if (item == _generalTab) {
+        [self refreshGeneral];
+    }
+}
+
+- (void)changeAWDLMode:(NSPopUpButton *)sender
+{
+    [_actions setAWDLMode:sender.selectedTag];
+}
+
+- (SettingsApp *)selectedApp
+{
+    NSInteger row = _table.selectedRow;
+    return row >= 0 && row < (NSInteger)_apps.count ? _apps[(NSUInteger)row] : nil;
+}
+
+- (void)reloadAppsSelecting:(NSString *)identifier
+{
+    _apps = [_actions settingsApps];
+    [_table reloadData];
+    NSInteger row = -1;
+    for (NSUInteger index = 0; index < _apps.count; index++) {
+        if ([_apps[index].identifier isEqualToString:identifier]) {
+            row = (NSInteger)index;
+            break;
+        }
+    }
+    [_table deselectAll:nil];
+    if (row >= 0) {
+        [_table selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)row] byExtendingSelection:NO];
+        [_table scrollRowToVisible:row];
+    }
+    [self updateAppButtons];
+}
+
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)table
+{
+    (void)table;
+    return (NSInteger)_apps.count;
+}
+
+- (NSView *)tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(NSInteger)row
+{
+    SettingsApp *app = _apps[(NSUInteger)row];
+    if (column == table.tableColumns[0]) {
+        NSTextField *label = [NSTextField labelWithString:app.name];
+        label.lineBreakMode = NSLineBreakByTruncatingTail;
+        label.toolTip = app.identifier;
+        return label;
+    }
+    BOOL gameMode = column == table.tableColumns[2];
+    AppRule rule = gameMode ? app.gameModeRule : app.awdlRule;
+    NSPopUpButton *popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    popup.target = self;
+    popup.action = gameMode ? @selector(changeGameModeRule:) : @selector(changeAWDLRule:);
+    [popup setAccessibilityLabel:[NSString stringWithFormat:@"%@, %@", column.title, app.name]];
+    if (gameMode && ![_actions gameModeAvailable]) {
+        add_choice(popup, @"Unavailable", AppRuleOff);
+        popup.enabled = NO;
+        return popup;
+    }
+    for (AppRule choice = AppRuleOff; choice <= AppRuleWhileStreaming; choice++) {
+        add_choice(popup, rule_title(choice), choice);
+    }
+    if (!gameMode && app.hasBuiltInDetection) {
+        add_choice(popup, rule_title(AppRuleTraffic), AppRuleTraffic);
+        if (rule == AppRuleBuiltInAndOpen || rule == AppRuleBuiltInAndTraffic) {
+            add_choice(popup, rule_title(rule), rule);
+        }
+    }
+    [popup selectItemWithTag:rule];
+    popup.toolTip = app.hasBuiltInDetection
+        ? @"While Streaming uses the app’s built-in detector when available."
+        : @"While Streaming uses incoming traffic from the app and its helpers.";
+    return popup;
+}
+
+- (void)tableViewSelectionDidChange:(NSNotification *)notification
+{
+    (void)notification;
+    [self updateAppButtons];
+}
+
+- (void)updateAppButtons
+{
+    SettingsApp *app = self.selectedApp;
+    _processesButton.enabled = app != nil;
+    _removeButton.enabled = app != nil && !app.hasBuiltInDetection;
+}
+
+- (void)changeRule:(NSPopUpButton *)sender gameMode:(BOOL)gameMode
+{
+    NSInteger row = [_table rowForView:sender];
+    if (row >= 0 && row < (NSInteger)_apps.count) {
+        SettingsApp *app = _apps[(NSUInteger)row];
+        [_actions setRule:sender.selectedTag forApp:app gameMode:gameMode];
+        [self reloadAppsSelecting:app.identifier];
+    }
+}
+
+- (void)changeAWDLRule:(NSPopUpButton *)sender
+{
+    [self changeRule:sender gameMode:NO];
+}
+
+- (void)changeGameModeRule:(NSPopUpButton *)sender
+{
+    [self changeRule:sender gameMode:YES];
+}
+
+- (void)showAddMenu:(NSButton *)sender
+{
+    NSMenu *menu = [NSMenu new];
+    NSMenuItem *choose = [menu addItemWithTitle:@"Choose Application…" action:@selector(chooseApp:) keyEquivalent:@""];
+    choose.target = self;
+    [menu addItem:NSMenuItem.separatorItem];
+    NSDictionary<NSString *, NSString *> *apps = [_actions availableRunningApps];
+    NSMenuItem *heading = [menu addItemWithTitle:apps.count ? @"Running Apps" : @"No running apps"
+                                       action:NULL keyEquivalent:@""];
+    heading.enabled = NO;
+    NSCountedSet *names = [[NSCountedSet alloc] initWithArray:apps.allValues];
+    for (NSString *identifier in [apps keysSortedByValueUsingSelector:@selector(localizedStandardCompare:)]) {
+        NSString *name = apps[identifier];
+        NSString *title = [names countForObject:name] > 1
+            ? [NSString stringWithFormat:@"%@ (%@)", name, identifier] : name;
+        NSMenuItem *item = [menu addItemWithTitle:title action:@selector(addRunningApp:) keyEquivalent:@""];
+        item.target = self;
+        item.representedObject = @[identifier, name];
+    }
+    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSHeight(sender.bounds) + 3) inView:sender];
+}
+
+- (void)addRunningApp:(NSMenuItem *)sender
+{
+    NSArray<NSString *> *choice = sender.representedObject;
+    [_actions addSettingsApp:choice[0] name:choice[1]];
+    [self reloadAppsSelecting:choice[0]];
+}
+
+- (void)chooseApp:(id)sender
+{
+    (void)sender;
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.prompt = @"Add App";
+    panel.directoryURL = [NSURL fileURLWithPath:@"/Applications" isDirectory:YES];
+    panel.canChooseDirectories = NO;
+    panel.treatsFilePackagesAsDirectories = NO;
+    [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
+        if (response != NSModalResponseOK) {
+            return;
+        }
+        NSURL *url = panel.URL;
+        NSBundle *bundle = [NSBundle bundleWithURL:url];
+        NSString *identifier = bundle.bundleIdentifier;
+        if (![url.pathExtension.lowercaseString isEqualToString:@"app"] || !identifier.length ||
+            [identifier isEqualToString:NSBundle.mainBundle.bundleIdentifier]) {
+            NSAlert *alert = [NSAlert new];
+            alert.messageText = @"Choose another application";
+            alert.informativeText = @"Select a macOS .app bundle other than SteadyPlay.";
+            [alert beginSheetModalForWindow:self.window completionHandler:nil];
+            return;
+        }
+        NSString *name = [bundle objectForInfoDictionaryKey:@"CFBundleDisplayName"];
+        if (!name.length) {
+            name = url.URLByDeletingPathExtension.lastPathComponent;
+        }
+        [self->_actions addSettingsApp:identifier name:name];
+        [self reloadAppsSelecting:identifier];
+    }];
+}
+
+- (void)removeSelectedApp:(id)sender
+{
+    (void)sender;
+    SettingsApp *app = self.selectedApp;
+    if (app && !app.hasBuiltInDetection) {
+        [_actions removeSettingsApp:app];
+        [self reloadAppsSelecting:nil];
+    }
+}
+
+- (void)showProcesses:(id)sender
+{
+    (void)sender;
+    SettingsApp *app = self.selectedApp;
+    if (!app) {
+        return;
+    }
+    NSArray<NSString *> *selected = [_actions selectedProcessesForApp:app.identifier];
+    NSArray<NSString *> *running = running_app_process_paths(app.identifier);
+    NSMutableSet<NSString *> *paths = [NSMutableSet setWithArray:running];
+    [paths addObjectsFromArray:selected];
+    NSArray<NSString *> *sorted = [paths.allObjects sortedArrayUsingComparator:^(NSString *first, NSString *second) {
+        NSComparisonResult result = [first.lastPathComponent localizedStandardCompare:second.lastPathComponent];
+        return result == NSOrderedSame ? [first compare:second] : result;
+    }];
+
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = [NSString stringWithFormat:@"%@ Processes", app.name];
+    alert.informativeText = @"Select which processes count for traffic-based detection. With every box clear, SteadyPlay watches all app processes.";
+    if (!sorted.count) {
+        alert.informativeText = [alert.informativeText stringByAppendingString:
+            @"\n\nOpen the app and start a stream if needed, then reopen this list to find its helpers."];
+    }
+    NSNumber *sample = [_actions trafficSampleForApp:app.identifier];
+    if (sample) {
+        alert.informativeText = [alert.informativeText stringByAppendingFormat:
+            @"\n\nLatest traffic sample: %.1f KiB received.", sample.doubleValue / 1024.0];
+    }
+    [alert addButtonWithTitle:sorted.count ? @"Done" : @"OK"];
+    NSMutableArray<NSButton *> *choices = [NSMutableArray arrayWithCapacity:sorted.count];
+    if (sorted.count) {
+        [alert addButtonWithTitle:@"Cancel"];
+        CGFloat height = sorted.count * 26 + 8;
+        NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 420, MIN(height, 320))];
+        scroll.hasVerticalScroller = height > 320;
+        scroll.borderType = NSBezelBorder;
+        NSView *list = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, NSWidth(scroll.contentView.bounds), height)];
+        list.autoresizingMask = NSViewWidthSizable;
+        scroll.documentView = list;
+        NSCountedSet *names = [[NSCountedSet alloc] initWithArray:[sorted valueForKey:@"lastPathComponent"]];
+        for (NSString *path in sorted) {
+            NSString *name = path.lastPathComponent;
+            NSString *title = [names countForObject:name] > 1 ? path : name;
+            if (![running containsObject:path]) {
+                title = [title stringByAppendingString:@" (closed)"];
+            }
+            NSButton *choice = [NSButton checkboxWithTitle:title target:nil action:NULL];
+            choice.toolTip = path;
+            choice.state = [selected containsObject:path] ? NSControlStateValueOn : NSControlStateValueOff;
+            choice.frame = NSMakeRect(9, height - (choices.count + 1) * 26 - 4, NSWidth(list.bounds) - 18, 24);
+            choice.autoresizingMask = NSViewWidthSizable;
+            [list addSubview:choice];
+            [choices addObject:choice];
+        }
+        [list scrollPoint:NSMakePoint(0, height - NSHeight(scroll.contentView.bounds))];
+        alert.accessoryView = scroll;
+    }
+    [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
+        if (response == NSAlertFirstButtonReturn && choices.count) {
+            NSMutableArray<NSString *> *pathsToWatch = [NSMutableArray array];
+            [choices enumerateObjectsUsingBlock:^(NSButton *choice, NSUInteger index, BOOL *stop) {
+                (void)stop;
+                if (choice.state == NSControlStateValueOn) {
+                    [pathsToWatch addObject:sorted[index]];
+                }
+            }];
+            if (![[NSSet setWithArray:pathsToWatch] isEqualToSet:[NSSet setWithArray:selected]]) {
+                [self->_actions setSelectedProcesses:pathsToWatch forApp:app.identifier];
+            }
+        }
+    }];
+}
+@end
