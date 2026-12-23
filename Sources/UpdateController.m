@@ -36,14 +36,18 @@ static UpdateRelease *installer_release(NSDictionary *release, NSString *tag)
     if (![assets isKindOfClass:NSArray.class]) {
         return nil;
     }
+    UpdateRelease *legacy = nil;
     for (id item in assets) {
         if (![item isKindOfClass:NSDictionary.class]) {
             continue;
         }
         NSDictionary *asset = item;
+        NSString *name = asset[@"name"];
+        UpdateAssetNameMatch nameMatch = [name isKindOfClass:NSString.class]
+            ? update_asset_name_match(name.UTF8String, tag.UTF8String) : UpdateAssetNameNoMatch;
         NSNumber *identifier = asset[@"id"];
         NSNumber *size = asset[@"size"];
-        if (![asset[@"name"] isEqual:@"SteadyPlay.dmg"] || ![asset[@"state"] isEqual:@"uploaded"] ||
+        if (nameMatch == UpdateAssetNameNoMatch || ![asset[@"state"] isEqual:@"uploaded"] ||
             !valid_digest(asset[@"digest"]) ||
             ![identifier isKindOfClass:NSNumber.class] || identifier.longLongValue <= 0 ||
             ![size isKindOfClass:NSNumber.class] || size.longLongValue <= 0) {
@@ -54,9 +58,12 @@ static UpdateRelease *installer_release(NSDictionary *release, NSString *tag)
         match.assetID = identifier.longLongValue;
         match.size = size.unsignedLongLongValue;
         match.digest = asset[@"digest"];
-        return match;
+        if (nameMatch == UpdateAssetNameVersioned) {
+            return match;
+        }
+        legacy = legacy ?: match;
     }
-    return nil;
+    return legacy;
 }
 
 static NSString *eligible_tag(NSDictionary *release, NSString *installed, BOOL includePrereleases)

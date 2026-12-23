@@ -38,7 +38,7 @@ SteadyPlay restores the previous Game Mode policy after the last qualifying app 
 
 In **Settings → Updates**, see the installed version, turn **Check for updates automatically** on or off, opt in to **Include pre-releases**, or choose **Check Now**. Automatic checks run when SteadyPlay opens and every 24 hours while it runs. SteadyPlay asks before downloading and installing an update. Open the installed copy from a writable Applications folder so it can replace itself and reopen.
 
-Updates use the public GitHub release list and an uploaded asset named `SteadyPlay.dmg` with GitHub’s SHA-256 digest. The DMG must contain the signed `SteadyPlay.app` at its root. Use a version tag that matches the app version. For a pre-release, set `STEADYPLAY_RELEASE_TAG` to the full tag when running `build.sh`, so later builds can compare their pre-release versions correctly.
+Updates use the public GitHub release list and GitHub’s SHA-256 digest for the uploaded DMG. Name the asset after the release version, such as `SteadyPlay-0.2.5.dmg`. Drop the leading `v` and any build metadata from the tag and keep any pre-release suffix. The updater also recognises older releases’ `SteadyPlay.dmg` filenames. The DMG must contain the signed `SteadyPlay.app` at its root. Use a version tag that matches the app version. For a pre-release, set `STEADYPLAY_RELEASE_TAG` to the full tag when running `build.sh`, so later builds can compare their pre-release versions correctly.
 
 ## Stream signals
 

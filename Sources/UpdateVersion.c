@@ -150,3 +150,26 @@ bool update_version_is_prerelease(const char *text)
     Version version = {0};
     return parse_version(text, &version) && version.prerelease;
 }
+
+UpdateAssetNameMatch update_asset_name_match(const char *name, const char *tag)
+{
+    Version version = {0};
+    if (!name || !parse_version(tag, &version)) {
+        return UpdateAssetNameNoMatch;
+    }
+    if (strcmp(name, "SteadyPlay.dmg") == 0) {
+        return UpdateAssetNameLegacy;
+    }
+    static const char prefix[] = "SteadyPlay-";
+    const size_t prefix_length = sizeof(prefix) - 1;
+    if (strncmp(name, prefix, prefix_length) != 0) {
+        return UpdateAssetNameNoMatch;
+    }
+    if (*tag == 'v') {
+        ++tag;
+    }
+    const char *asset_version = name + prefix_length;
+    size_t length = strcspn(tag, "+");
+    return strncmp(asset_version, tag, length) == 0 && strcmp(asset_version + length, ".dmg") == 0
+        ? UpdateAssetNameVersioned : UpdateAssetNameNoMatch;
+}

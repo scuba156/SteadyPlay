@@ -34,4 +34,6 @@
 
 - Package a DMG only when the user requests a package or a release.
 - Include `SteadyPlay.app`, the `Applications` shortcut, `Source`, and `Read Me.md` in the DMG.
+- Name the GitHub release installer `SteadyPlay-<version>.dmg`, using the release tag without its leading `v` or optional build metadata. Keep any pre-release suffix.
+- Keep the `SteadyPlay.dmg` compatibility asset on v0.2.5 so earlier versions can update through it.
 - Publish a GitHub release only when the user explicitly requests one.
