@@ -34,6 +34,12 @@ On an Apple silicon Mac with macOS 14 or later, open **Settings → Apps** and u
 
 The bundled Apple-signed helper applies a system-wide Game Mode override. SteadyPlay restores the previous policy after the last qualifying app or stream ends or when you quit. Reopen SteadyPlay after a force-quit so it can recover any pending restoration. If you change the system policy during an override, SteadyPlay lets that change take effect for the rest of the session. The menu shows Game Mode status or a helper error.
 
+## Updates
+
+In **Settings → Updates**, turn **Check for updates automatically** on or off, opt in to **Include pre-releases**, or choose **Check Now**. Automatic checks run when SteadyPlay opens and every 24 hours while it runs. SteadyPlay asks before downloading and installing an update. Open the installed copy from a writable Applications folder so it can replace itself and reopen.
+
+Updates use the public GitHub release list and an uploaded asset named `SteadyPlay.dmg` with GitHub’s SHA-256 digest. The DMG must contain the signed `SteadyPlay.app` at its root. Use a version tag that matches the app version. For a pre-release, set `STEADYPLAY_RELEASE_TAG` to the full tag when running `build.sh`, so later builds can compare their pre-release versions correctly.
+
 ## Stream signals
 
 Steam detection looks for desktop Steam's streaming_client process in its installation. Nightjar detection follows the session-start and session-end messages in the current user's Nightjar desktop log. It was built against the log format in Nightjar 7.9.0 and ignores messages older than the running Nightjar process.
@@ -71,6 +77,8 @@ cc -std=c11 -Wall -Wextra -Werror -ISources Sources/TrafficPolicy.c Tests/traffi
 /tmp/steadyplay-traffic-test
 cc -std=c11 -Wall -Wextra -Werror -ISources Sources/GameModePolicy.c Tests/game-mode.c -o /tmp/steadyplay-game-mode-test
 /tmp/steadyplay-game-mode-test
+cc -std=c11 -Wall -Wextra -Werror -ISources Sources/UpdateVersion.c Tests/update-version.c -o /tmp/steadyplay-update-version-test
+/tmp/steadyplay-update-version-test
 ~~~
 
 The distributed app was cross-compiled for both Mac architectures. The bundled Game Mode helper targets Apple silicon.

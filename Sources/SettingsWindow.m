@@ -1,5 +1,6 @@
 #import "SettingsWindow.h"
 #import "TrafficMonitor.h"
+#import "UpdateController.h"
 #import <ServiceManagement/ServiceManagement.h>
 
 @implementation SettingsApp
@@ -52,6 +53,7 @@ static NSString *rule_title(AppRule rule)
 
 @implementation SettingsWindow {
     __weak id<SettingsActions> _actions;
+    __weak UpdateController *_updates;
     NSTabView *_tabs;
     NSTabViewItem *_generalTab;
     NSTabViewItem *_activityTab;
@@ -63,12 +65,16 @@ static NSString *rule_title(AppRule rule)
     NSButton *_login;
     NSTextField *_permission;
     NSButton *_setUp;
+    NSButton *_automaticUpdates;
+    NSButton *_prereleases;
+    NSButton *_checkNow;
+    NSTextField *_updateStatus;
     NSTextView *_history;
     NSArray<NSDictionary<NSString *, id> *> *_entries;
     NSDateFormatter *_dateFormat;
 }
 
-- (instancetype)initWithActions:(id<SettingsActions>)actions
+- (instancetype)initWithActions:(id<SettingsActions>)actions updates:(UpdateController *)updates
 {
     NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 756, 506)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
@@ -76,6 +82,7 @@ static NSString *rule_title(AppRule rule)
     self = [super initWithWindow:window];
     if (self) {
         _actions = actions;
+        _updates = updates;
         window.title = @"SteadyPlay Settings";
         window.minSize = NSMakeSize(708, 420);
         window.releasedWhenClosed = NO;
@@ -88,7 +95,10 @@ static NSString *rule_title(AppRule rule)
         [window.contentView addSubview:_tabs];
         [self addAppsTab];
         [self addGeneralTab];
+        [self addUpdatesTab];
         [self addActivityTab];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(updateStatusChanged:)
+                                                    name:UpdateStatusDidChange object:updates];
     }
     return self;
 }
@@ -193,10 +203,57 @@ static NSString *rule_title(AppRule rule)
     ]];
 }
 
+- (void)addUpdatesTab
+{
+    NSView *view = [self addTab:@"Updates"].view;
+    _automaticUpdates = [NSButton checkboxWithTitle:@"Check for updates automatically"
+                                             target:self action:@selector(changeAutomaticUpdates:)];
+    _prereleases = [NSButton checkboxWithTitle:@"Include pre-releases"
+                                        target:self action:@selector(changePrereleases:)];
+    _checkNow = [NSButton buttonWithTitle:@"Check Now" target:_updates action:@selector(checkNow:)];
+    _updateStatus = note(@"");
+    _updateStatus.lineBreakMode = NSLineBreakByTruncatingTail;
+    NSStackView *stack = section(view, @[
+        _automaticUpdates, note(@"Checks GitHub at launch and daily. You approve each update."), _prereleases,
+        _checkNow, _updateStatus
+    ]);
+    [_updateStatus.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
+    [self refreshUpdates];
+}
+
+- (void)refreshUpdates
+{
+    _automaticUpdates.state = _updates.automaticallyChecks ? NSControlStateValueOn : NSControlStateValueOff;
+    _prereleases.state = _updates.includesPrereleases ? NSControlStateValueOn : NSControlStateValueOff;
+    _prereleases.enabled = !_updates.busy;
+    _checkNow.enabled = !_updates.busy;
+    _updateStatus.stringValue = _updates.status;
+    _updateStatus.toolTip = _updates.status;
+}
+
+- (void)updateStatusChanged:(NSNotification *)notification
+{
+    (void)notification;
+    [self refreshUpdates];
+}
+
+- (void)changeAutomaticUpdates:(NSButton *)sender
+{
+    _updates.automaticallyChecks = sender.state == NSControlStateValueOn;
+    [self refreshUpdates];
+}
+
+- (void)changePrereleases:(NSButton *)sender
+{
+    _updates.includesPrereleases = sender.state == NSControlStateValueOn;
+    [self refreshUpdates];
+}
+
 - (void)open
 {
     [self reloadAppsSelecting:self.selectedApp.identifier];
     [self refreshGeneral];
+    [self refreshUpdates];
     [NSApp activateIgnoringOtherApps:YES];
     [self showWindow:nil];
     [self.window makeKeyAndOrderFront:nil];

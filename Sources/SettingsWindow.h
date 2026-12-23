@@ -2,6 +2,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+@class UpdateController;
+
 typedef NS_ENUM(NSInteger, AppRule) {
     AppRuleOff,
     AppRuleWhileOpen,
@@ -40,7 +42,7 @@ typedef NS_ENUM(NSInteger, AppRule) {
 @end
 
 @interface SettingsWindow : NSWindowController
-- (instancetype)initWithActions:(id<SettingsActions>)actions;
+- (instancetype)initWithActions:(id<SettingsActions>)actions updates:(UpdateController *)updates;
 - (void)open;
 - (void)refreshGeneral;
 - (void)refreshActivity;

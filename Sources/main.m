@@ -7,7 +7,10 @@
 #import "SettingsWindow.h"
 #import "StreamMonitor.h"
 #import "TrafficMonitor.h"
+#import "UpdateController.h"
+#import "UpdateInstaller.h"
 #include <stdio.h>
+#include <stdlib.h>
 
 typedef NS_ENUM(NSInteger, ControlMode) {
     ModeAutomatic,
@@ -91,6 +94,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     NSMenuItem *_errorItem;
     NSArray<NSMenuItem *> *_modeItems;
     SettingsWindow *_settings;
+    UpdateController *_updates;
     StreamMonitor *_monitor;
     TrafficMonitor *_trafficMonitor;
     AWDLControl *_control;
@@ -150,6 +154,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     _history = [[ActivityHistory alloc] initWithDefaults:_defaults];
     _gameModeControl = [GameModeControl new];
     _gameModeWorker = dispatch_queue_create("local.steadyplay.game-mode", DISPATCH_QUEUE_SERIAL);
+    _updates = [[UpdateController alloc] initWithDefaults:_defaults];
 
     _statusItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     _statusItem.button.imagePosition = NSImageOnly;
@@ -190,6 +195,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
     [self checkPermissionAtLaunch];
     [self tick:nil];
+    [_updates start];
 }
 
 - (void)checkPermissionAtLaunch
@@ -274,7 +280,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
 {
     (void)sender;
     if (!_settings) {
-        _settings = [[SettingsWindow alloc] initWithActions:self];
+        _settings = [[SettingsWindow alloc] initWithActions:self updates:_updates];
     }
     [_settings open];
 }
@@ -806,10 +812,19 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
                 [alert addButtonWithTitle:@"Quit Anyway"];
                 if ([alert runModal] == NSAlertFirstButtonReturn) {
                     self->_quitting = NO;
+                    [self->_updates cancelPendingInstallation];
                     [sender replyToApplicationShouldTerminate:NO];
                     [self tick:nil];
                     return;
                 }
+            }
+            NSError *updateError = nil;
+            if (![self->_updates launchPendingInstallation:&updateError]) {
+                self->_quitting = NO;
+                [self alert:@"Could not start the update installer" detail:updateError.localizedDescription];
+                [sender replyToApplicationShouldTerminate:NO];
+                [self tick:nil];
+                return;
             }
             [self->_timer invalidate];
             [sender replyToApplicationShouldTerminate:YES];
@@ -823,6 +838,10 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
 int main(int argc, const char *argv[])
 {
     @autoreleasepool {
+        if (argc == 6 && strcmp(argv[1], "--apply-update") == 0) {
+            return install_staged_update([NSString stringWithUTF8String:argv[2]], (pid_t)strtol(argv[3], NULL, 10),
+                                         (dev_t)strtoll(argv[4], NULL, 10), (ino_t)strtoull(argv[5], NULL, 10));
+        }
         if (argc == 2 && strcmp(argv[1], "--remove-awdl-access") == 0) {
             AWDLControl *control = [AWDLControl new];
             [control updateSuppressing:NO forceUp:NO immediate:YES];
