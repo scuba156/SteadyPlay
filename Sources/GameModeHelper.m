@@ -277,10 +277,15 @@ void request_game_mode_helper_copy(GameModeHelperOffer *offer, BOOL beforeUpdate
     alert.messageText = beforeUpdate ? @"Keep Game Mode Available After Updating"
         : offer.replacesCachedHelper ? @"Update the Game Mode Helper" : @"Set Up Game Mode";
     NSString *destination = [cache_directory() URLByAppendingPathComponent:helperName].path.stringByAbbreviatingWithTildeInPath;
+    NSString *skip = beforeUpdate ? @"Choose Cancel Update to keep your current installation."
+        : offer.replacesCachedHelper ? @"Choose Later to keep using the current helper."
+        : @"Choose Later to skip Game Mode automation. You can set it up in Settings → General.";
     alert.informativeText = [NSString stringWithFormat:
-        @"SteadyPlay found an Apple-signed Game Mode helper in %@. %@\n\n%@",
-        offer.sourceDescription, offer.replacesCachedHelper ? @"Replace the local copy at:" : @"Save a local copy at:",
-        destination];
+        @"Game Mode can reduce Bluetooth controller latency. SteadyPlay uses Apple’s gamepolicyctl tool "
+        @"to turn Game Mode on while a selected app is open or streaming, based on your rules in Settings → Apps. "
+        @"It restores your previous Game Mode setting when the activity ends or when you quit.\n\n"
+        @"The Apple-signed tool comes from %@. SteadyPlay will %@ the local copy at\n%@\n\n%@",
+        offer.sourceDescription, offer.replacesCachedHelper ? @"replace" : @"save", destination, skip];
     [alert addButtonWithTitle:beforeUpdate ? @"Copy Helper and Continue"
         : offer.replacesCachedHelper ? @"Replace Helper" : @"Copy Helper"];
     [alert addButtonWithTitle:beforeUpdate ? @"Cancel Update" : @"Later"];

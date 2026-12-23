@@ -241,8 +241,14 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     [_settings refreshGeneral];
     [NSApp activateIgnoringOtherApps:YES];
     NSAlert *alert = [NSAlert new];
-    alert.messageText = @"AWDL Permission Required";
-    alert.informativeText = @"SteadyPlay needs permission to turn awdl0 up and down. Choose Set Up AWDL to request administrator approval for those two commands.";
+    alert.messageText = @"Allow SteadyPlay to pause AWDL?";
+    alert.informativeText =
+        @"Apple Wireless Direct Link (AWDL) connects nearby Apple devices for features like AirDrop. "
+        @"Pausing it can reduce stream stutter. Regular Wi-Fi stays enabled, and AirDrop may be temporarily unavailable.\n\n"
+        @"SteadyPlay can pause AWDL while an app is open or streaming, based on your rules in Settings → Apps. "
+        @"If it paused AWDL, it turns it back on when the activity ends or you quit. You can also control AWDL from the menu bar.\n\n"
+        @"Set Up AWDL asks for administrator approval so your account can run the two commands that turn awdl0 "
+        @"off and back on without a password each time. Choose Later to skip setup and return to it in Settings → General.";
     [alert addButtonWithTitle:@"Set Up AWDL"];
     [alert addButtonWithTitle:@"Later"];
     if ([alert runModal] != NSAlertFirstButtonReturn) {
@@ -316,7 +322,10 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
             if (!offer) {
                 if (!available) {
                     [self alert:@"Game Mode Setup Needed"
-                         detail:@"SteadyPlay needs an Apple-signed helper from Xcode for Game Mode rules. Install a compatible version of Xcode, then choose Set Up Game Mode in Settings → General."];
+                         detail:@"SteadyPlay uses Apple’s gamepolicyctl tool to enable Game Mode for the apps and streams "
+                                @"you choose. Game Mode can reduce Bluetooth controller latency.\n\n"
+                                @"Install a compatible version of Xcode, then choose Set Up Game Mode in Settings → General. "
+                                @"You can continue using SteadyPlay with Game Mode automation unavailable."];
                 } else if (!launch) {
                     [self alert:@"Game Mode Is Ready" detail:@"SteadyPlay can use the verified local Game Mode helper."];
                 }
