@@ -31,6 +31,12 @@ static NSString *const selectedProcessesKey = @"SelectedStreamProcesses";
 static NSString *const settingsAppsKey = @"SettingsApps";
 static NSString *const appID = @"local.steadyplay";
 
+static NSString *restore_awdl_before_permission_removal(AWDLControl *control)
+{
+    [control updateSuppressing:NO forceUp:NO immediate:YES permissionReady:awdl_permission_ready()];
+    return control.restorePending ? control.lastError : nil;
+}
+
 static NSDictionary<NSString *, NSString *> *built_in_apps(void)
 {
     return @{
@@ -115,6 +121,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     BOOL _permissionSetupInProgress;
     BOOL _permissionChecked;
     BOOL _permissionReady;
+    BOOL _permissionRulePresent;
     BOOL _gameModeSupported;
     BOOL _gameModeSetupInProgress;
     BOOL _gameModeSetupChecked;
@@ -206,9 +213,11 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
 {
     dispatch_async(_worker, ^{
         BOOL ready = awdl_permission_ready();
+        BOOL rulePresent = awdl_permission_rule_present();
         dispatch_async(dispatch_get_main_queue(), ^{
             self->_permissionChecked = YES;
             self->_permissionReady = ready;
+            self->_permissionRulePresent = rulePresent;
             [self->_settings refreshGeneral];
             if (self->_quitting) {
                 return;
@@ -260,31 +269,63 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
         return;
     }
 
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSString *error = awdl_configure_permission(YES);
-        BOOL ready = !error && awdl_permission_ready();
-        if (!error && !ready) {
-            error = @"macOS could not confirm permission for both AWDL commands.";
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            self->_permissionSetupInProgress = NO;
-            if (self->_quitting) {
-                return;
+    [self changeAWDLPermission:YES completion:completion];
+}
+
+- (void)offerPermissionReset:(id)sender
+{
+    (void)sender;
+    if (!self.canResetAWDLPermissions) {
+        return;
+    }
+    _permissionSetupInProgress = YES;
+    [_settings refreshGeneral];
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = @"Reset AWDL permissions?";
+    alert.informativeText = @"SteadyPlay will restore AWDL if it paused it, then ask for administrator approval "
+        @"to remove the permission rule it added for your account. Permissions from other rules on this Mac still apply.";
+    [alert addButtonWithTitle:@"Cancel"];
+    [alert addButtonWithTitle:@"Reset Permissions"];
+    if ([alert runModal] == NSAlertSecondButtonReturn) {
+        [self changeAWDLPermission:NO completion:nil];
+    } else {
+        _permissionSetupInProgress = NO;
+        [_settings refreshGeneral];
+    }
+}
+
+- (void)changeAWDLPermission:(BOOL)enable completion:(void (^)(void))completion
+{
+    // Finish any queued AWDL changes and restore the interface before revoking access.
+    dispatch_async(_worker, ^{
+        NSString *restoreError = enable ? nil : restore_awdl_before_permission_removal(self->_control);
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            NSString *error = restoreError ?: awdl_configure_permission(enable);
+            BOOL ready = awdl_permission_ready();
+            BOOL rulePresent = awdl_permission_rule_present();
+            if (enable && !error && !ready) {
+                error = @"macOS could not confirm permission for both AWDL commands.";
             }
-            self->_permissionChecked = YES;
-            self->_permissionReady = ready;
-            [self->_settings refreshGeneral];
-            if (error.length) {
-                dispatch_async(self->_worker, ^{
-                    [self->_history recordMessage:[@"AWDL setup error · " stringByAppendingString:error]];
-                });
-                [self alert:@"AWDL permission setup failed" detail:error];
-            } else if (!error) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                self->_permissionSetupInProgress = NO;
+                if (self->_quitting) {
+                    return;
+                }
+                self->_permissionChecked = YES;
+                self->_permissionReady = ready;
+                self->_permissionRulePresent = rulePresent;
                 [self applySettings];
-            }
-            if (completion) {
-                completion();
-            }
+                if (error.length) {
+                    dispatch_async(self->_worker, ^{
+                        [self->_history recordMessage:[@"AWDL permission error · " stringByAppendingString:error]];
+                    });
+                    [self alert:enable ? @"AWDL permission setup failed" : @"Could not reset AWDL permissions"
+                         detail:error];
+                }
+                if (completion) {
+                    completion();
+                }
+            });
         });
     });
 }
@@ -541,17 +582,26 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
 - (NSString *)awdlPermissionStatus
 {
     if (_permissionSetupInProgress) {
-        return @"AWDL permission setup in progress…";
+        return @"Updating AWDL permissions…";
     }
     if (!_permissionChecked) {
         return @"Checking AWDL permission…";
     }
-    return _permissionReady ? @"AWDL control is ready." : @"AWDL control needs administrator approval.";
+    if (!_permissionReady) {
+        return @"AWDL control needs administrator approval.";
+    }
+    return _permissionRulePresent ? @"AWDL control is ready." : @"AWDL control uses an existing rule on this Mac.";
 }
 
 - (BOOL)canSetUpAWDL
 {
     return _permissionChecked && !_permissionReady && !_permissionSetupInProgress && !_gameModeSetupInProgress;
+}
+
+- (BOOL)canResetAWDLPermissions
+{
+    return !_quitting && _permissionChecked && _permissionRulePresent &&
+           !_permissionSetupInProgress && !_gameModeSetupInProgress;
 }
 
 - (NSString *)gameModeSetupStatus
@@ -672,6 +722,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     BOOL reset = _settingsChanged;
     _settingsChanged = NO;
     BOOL forceUp = _forceUp;
+    BOOL permissionChanging = _permissionSetupInProgress;
     BOOL permissionReady = _permissionReady;
     ControlMode mode = [_defaults integerForKey:modeKey];
     BOOL watchSteam = [_defaults boolForKey:steamKey];
@@ -742,10 +793,10 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
         }
         BOOL activityGrace = self->_lastActivityAt > 0 && now - self->_lastActivityAt <= 3;
         BOOL suppress = mode == ModeKeepDown || (mode == ModeAutomatic && activityGrace);
-        AWDLAction action = [self->_control updateSuppressing:suppress forceUp:forceUp immediate:reset
-                                              permissionReady:permissionReady];
+        AWDLAction action = permissionChanging ? AWDLNoChange
+            : [self->_control updateSuppressing:suppress forceUp:forceUp immediate:reset permissionReady:permissionReady];
         AWDLState state = self->_control.state;
-        NSString *error = self->_control.lastError;
+        NSString *error = permissionChanging ? nil : self->_control.lastError;
 
         NSMutableArray<NSString *> *sources = [NSMutableArray arrayWithCapacity:3];
         NSMutableDictionary<NSString *, NSString *> *activeSources = [runningApps mutableCopy];
@@ -976,12 +1027,7 @@ int main(int argc, const char *argv[])
         }
         if (argc == 2 && strcmp(argv[1], "--remove-awdl-access") == 0) {
             AWDLControl *control = [AWDLControl new];
-            [control updateSuppressing:NO forceUp:NO immediate:YES permissionReady:awdl_permission_ready()];
-            if (control.restorePending && control.lastError) {
-                fprintf(stderr, "%s\n", control.lastError.UTF8String);
-                return 1;
-            }
-            NSString *error = awdl_configure_permission(NO);
+            NSString *error = restore_awdl_before_permission_removal(control) ?: awdl_configure_permission(NO);
             if (error.length) {
                 fprintf(stderr, "%s\n", error.UTF8String);
             }

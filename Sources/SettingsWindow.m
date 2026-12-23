@@ -67,6 +67,7 @@ static NSString *rule_title(AppRule rule)
     NSTextField *_permission;
     NSTextField *_gameModeAvailability;
     NSButton *_setUp;
+    NSButton *_resetAWDL;
     NSTextField *_gameModeSetupStatus;
     NSButton *_setUpGameMode;
     NSButton *_automaticUpdates;
@@ -188,7 +189,8 @@ static NSString *rule_title(AppRule rule)
     mode.spacing = 14;
     _permission = note(@"Checking AWDL permission…");
     _setUp = [NSButton buttonWithTitle:@"Set Up AWDL Control…" target:_actions action:@selector(offerPermissionSetup:)];
-    NSStackView *permission = [NSStackView stackViewWithViews:@[_permission, _setUp]];
+    _resetAWDL = [NSButton buttonWithTitle:@"Reset AWDL Permissions…" target:_actions action:@selector(offerPermissionReset:)];
+    NSStackView *permission = [NSStackView stackViewWithViews:@[_setUp, _resetAWDL]];
     permission.alignment = NSLayoutAttributeCenterY;
     permission.spacing = 14;
     _gameModeSetupStatus = note(@"Checking Game Mode setup…");
@@ -199,7 +201,7 @@ static NSString *rule_title(AppRule rule)
     gameMode.spacing = 14;
     section(view, @[
         _login, mode, note(@"SteadyPlay remembers your AWDL choice when it restarts."),
-        permission, gameMode
+        _permission, permission, gameMode
     ]);
 }
 
@@ -291,6 +293,7 @@ static NSString *rule_title(AppRule rule)
     [_awdlMode selectItemWithTag:[_actions awdlMode]];
     _permission.stringValue = [_actions awdlPermissionStatus];
     _setUp.enabled = [_actions canSetUpAWDL];
+    _resetAWDL.enabled = [_actions canResetAWDLPermissions];
     _gameModeSetupStatus.stringValue = [_actions gameModeSetupStatus];
     _setUpGameMode.title = [_actions gameModeAvailable] ? @"Check Game Mode Setup…" : @"Set Up Game Mode…";
     _setUpGameMode.enabled = [_actions canSetUpGameMode];

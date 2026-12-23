@@ -8,7 +8,7 @@ A macOS menu bar app that pauses Apple Wireless Direct Link while you stream a g
 2. Open the DMG and drag **SteadyPlay.app** onto the **Applications** shortcut. Open the installed copy. If you want SteadyPlay to pause AWDL, choose **Set Up AWDL** when prompted and approve the macOS administrator prompt.
 3. Turn on **Open at Login** in **Settings → General** if you want SteadyPlay to start automatically. macOS may show **Allow Open at Login…** if it needs your approval.
 
-Setup gives your account passwordless permission for the two AWDL commands, /sbin/ifconfig awdl0 up and /sbin/ifconfig awdl0 down. The app uses a validated sudoers drop-in. You can retry with **Set Up AWDL Control** in **Settings → General** after fixing a reported sudoers issue.
+Setup gives your account passwordless permission for the two AWDL commands, /sbin/ifconfig awdl0 up and /sbin/ifconfig awdl0 down. The app uses a validated sudoers drop-in. Use **Settings → General → Reset AWDL Permissions** to remove the rule SteadyPlay added. You can retry with **Set Up AWDL Control** after fixing a reported sudoers issue.
 
 The app is ad-hoc signed. If macOS blocks it because it cannot verify the developer, Apple describes the per-app **Open Anyway** option in [Privacy & Security](https://support.apple.com/en-au/102445).
 

@@ -1,5 +1,7 @@
 #import "AWDLPermissions.h"
 #import "StreamPolicy.h"
+#include <errno.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static NSString *run_command(NSString *path, NSArray<NSString *> *arguments, int *status)
@@ -31,6 +33,17 @@ BOOL awdl_permission_ready(void)
     int status;
     NSString *listing = run_command(@"/usr/bin/sudo", @[@"-n", @"-k", @"-ll"], &status);
     return status == 0 && awdl_sudo_listing_ready(listing.UTF8String);
+}
+
+BOOL awdl_permission_rule_present(void)
+{
+    NSString *path = [@"/private/etc/sudoers.d/steadyplay-" stringByAppendingString:@(getuid()).stringValue];
+    struct stat info;
+    if (lstat(path.fileSystemRepresentation, &info) == 0) {
+        return S_ISREG(info.st_mode) && info.st_uid == 0;
+    }
+    // A private sudoers directory requires the administrator check in the removal script.
+    return errno == EACCES;
 }
 
 NSString *awdl_configure_permission(BOOL enable)
