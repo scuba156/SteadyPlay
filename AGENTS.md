@@ -12,7 +12,7 @@
 
 ## Build and test
 
-- Run `./build.sh` on macOS with the Xcode Command Line Tools. See [Build and verify](README.md#build-and-verify) for the signed helper setup and portable C policy test commands.
+- Run `./build.sh` on macOS with the Xcode Command Line Tools. See [Build and verify](README.md#build-and-verify) for the portable C policy test commands.
 - Run the policy tests relevant to the change. Report what you verified and which checks still need macOS.
 
 ## Manual verification
@@ -27,7 +27,7 @@
 ## Permissions and signing
 
 - Limit the administrator-approved AWDL permission to `/sbin/ifconfig awdl0 up` and `/sbin/ifconfig awdl0 down`.
-- Keep `Helpers/gamepolicyctl` out of Git and preserve its Apple signature when bundling it. Use the signature checks in `build.sh`.
+- Keep the `gamepolicyctl` executable out of Git, release assets, and DMGs. Provision it from local Xcode or a previous installation and verify its original Apple signature.
 
 ## Packaging and releases
 

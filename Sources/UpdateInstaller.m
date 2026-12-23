@@ -1,4 +1,5 @@
 #import "UpdateInstaller.h"
+#import "GameModeHelper.h"
 #import "UpdateVersion.h"
 #import <AppKit/AppKit.h>
 #include <CommonCrypto/CommonDigest.h>
@@ -124,10 +125,12 @@ static BOOL valid_bundle(NSURL *candidate)
         !update_version_compare(current.UTF8String, minimum.UTF8String, &order) || order < 0) {
         return NO;
     }
-    NSURL *helper = [candidate URLByAppendingPathComponent:@"Contents/Helpers/gamepolicyctl"];
-    return run_tool(@"/usr/bin/codesign", @[@"--verify", @"--deep", @"--strict", candidate.path]) &&
-           run_tool(@"/usr/bin/codesign", @[@"--verify", @"--strict",
-                    @"-R=anchor apple and identifier \"com.apple.gamepolicyctl\"", helper.path]);
+    for (NSString *path in [NSFileManager.defaultManager enumeratorAtPath:candidate.path]) {
+        if ([path.lastPathComponent isEqualToString:@"gamepolicyctl"]) {
+            return NO;
+        }
+    }
+    return run_tool(@"/usr/bin/codesign", @[@"--verify", @"--deep", @"--strict", candidate.path]);
 }
 
 PreparedUpdate *prepare_update(NSURL *image, unsigned long long size, NSString *digest,
@@ -259,8 +262,16 @@ int install_staged_update(NSString *stagingPath, pid_t parent, dev_t device, ino
         [NSThread sleepForTimeInterval:0.25];
     }
     struct stat original;
-    if (!directory_at_url(installed, &original) || original.st_dev != device || original.st_ino != inode ||
-        renameatx_np(AT_FDCWD, candidate.fileSystemRepresentation, AT_FDCWD,
+    if (!directory_at_url(installed, &original) || original.st_dev != device || original.st_ino != inode) {
+        [NSFileManager.defaultManager removeItemAtURL:staging error:NULL];
+        return installer_error(@"The installed app changed while preparing the update.");
+    }
+    if (!preserve_game_mode_helper(installed)) {
+        [NSFileManager.defaultManager removeItemAtURL:staging error:NULL];
+        run_tool(@"/usr/bin/open", @[@"-n", @"-g", installed.path]);
+        return installer_error(@"SteadyPlay could not preserve the existing Game Mode helper, so the update was cancelled.");
+    }
+    if (renameatx_np(AT_FDCWD, candidate.fileSystemRepresentation, AT_FDCWD,
                      installed.fileSystemRepresentation, RENAME_SWAP) != 0) {
         [NSFileManager.defaultManager removeItemAtURL:staging error:NULL];
         return installer_error(@"The installed app could not be replaced. Reopen your existing copy of SteadyPlay.");

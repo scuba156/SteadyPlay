@@ -64,6 +64,7 @@ static NSString *rule_title(AppRule rule)
     NSPopUpButton *_awdlMode;
     NSButton *_login;
     NSTextField *_permission;
+    NSTextField *_gameModeAvailability;
     NSButton *_setUp;
     NSButton *_automaticUpdates;
     NSButton *_prereleases;
@@ -144,15 +145,26 @@ static NSString *rule_title(AppRule rule)
     NSStackView *buttons = [NSStackView stackViewWithViews:@[add, _removeButton, _processesButton]];
     buttons.spacing = 8;
     NSTextField *help = note(@"While Open acts whenever the app runs. While Streaming waits for a session.");
-    NSTextField *detection = note([_actions gameModeAvailable]
-        ? @"Steam, Nightjar and Moonlight have built-in detection. Other clients use incoming traffic."
-        : @"Game Mode requires an Apple silicon Mac with macOS 14 or later.");
-    NSStackView *layout = section(view, @[scroll, buttons, help, detection]);
+    _gameModeAvailability = note([self gameModeAvailabilityText]);
+    NSStackView *layout = section(view, @[scroll, buttons, help, _gameModeAvailability]);
     [NSLayoutConstraint activateConstraints:@[
         [scroll.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
         [scroll.heightAnchor constraintGreaterThanOrEqualToConstant:200],
         [layout.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-18]
     ]];
+}
+
+- (NSString *)gameModeAvailabilityText
+{
+    return [_actions gameModeAvailable]
+        ? @"Steam, Nightjar and Moonlight have built-in detection. Other clients use incoming traffic."
+        : @"Game Mode control requires Apple silicon, macOS 14 or later, and setup from Xcode.";
+}
+
+- (void)refreshGameModeAvailability
+{
+    _gameModeAvailability.stringValue = [self gameModeAvailabilityText];
+    [self reloadAppsSelecting:self.selectedApp.identifier];
 }
 
 - (void)addGeneralTab

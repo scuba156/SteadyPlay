@@ -9,11 +9,13 @@ fi
 
 sdk="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"
 app="$PWD/build/SteadyPlay.app"
-/bin/mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers"
+/bin/mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+# Clear the retired helper from any earlier build of this bundle.
+/bin/rm -f "$app/Contents/Helpers/gamepolicyctl"
 /usr/bin/xcrun --sdk macosx clang -isysroot "$sdk" -mmacosx-version-min=13.0 \
     -arch arm64 -arch x86_64 -fobjc-arc -fblocks -Wall -Wextra -O2 \
     Sources/*.m Sources/*.c \
-    -framework AppKit -framework Foundation -framework ServiceManagement \
+    -framework AppKit -framework Foundation -framework Security -framework ServiceManagement \
     -o "$app/Contents/MacOS/SteadyPlay"
 /bin/cp Info.plist "$app/Contents/Info.plist"
 if [[ -n "${STEADYPLAY_RELEASE_TAG:-}" ]]; then
@@ -30,11 +32,10 @@ if [[ -n "${STEADYPLAY_RELEASE_TAG:-}" ]]; then
     /usr/libexec/PlistBuddy -c "Add :SteadyPlayReleaseTag string $STEADYPLAY_RELEASE_TAG" "$app/Contents/Info.plist"
 fi
 /bin/cp Resources/* "$app/Contents/Resources/"
-/usr/bin/install -m 0755 Helpers/gamepolicyctl "$app/Contents/Helpers/gamepolicyctl"
-helper="$app/Contents/Helpers/gamepolicyctl"
-/usr/bin/codesign --verify --strict -R='anchor apple and identifier "com.apple.gamepolicyctl"' "$helper"
-# Sign the app without recursively re-signing Apple's executable.
+if [[ -n "$(/usr/bin/find "$app" -name gamepolicyctl -print)" ]]; then
+    echo 'The app bundle must use the locally provisioned Game Mode helper.' >&2
+    exit 1
+fi
 /usr/bin/codesign --force --sign - "$app"
 /usr/bin/codesign --verify --deep --strict "$app"
-/usr/bin/cmp Helpers/gamepolicyctl "$helper"
 printf 'Built %s\n' "$app"

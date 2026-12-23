@@ -45,6 +45,7 @@ typedef NS_ENUM(NSInteger, AppRule) {
 - (instancetype)initWithActions:(id<SettingsActions>)actions updates:(UpdateController *)updates;
 - (void)open;
 - (void)refreshGeneral;
+- (void)refreshGameModeAvailability;
 - (void)refreshActivity;
 @end
 

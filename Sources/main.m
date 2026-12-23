@@ -194,6 +194,15 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     _timer = [NSTimer timerWithTimeInterval:1 target:self selector:@selector(tick:) userInfo:nil repeats:YES];
     [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
     [self checkPermissionAtLaunch];
+    dispatch_async(_gameModeWorker, ^{
+        [self->_gameModeControl prepareHelper];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!self->_quitting) {
+                [self->_settings refreshGameModeAvailability];
+                [self tick:nil];
+            }
+        });
+    });
     [self tick:nil];
     [_updates start];
 }

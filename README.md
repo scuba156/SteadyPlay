@@ -32,7 +32,7 @@ AirDrop and other Apple peer-to-peer features may be unavailable while AWDL is d
 
 On an Apple silicon Mac with macOS 14 or later, open **Settings → Apps** and use the **Game Mode** column. Each app starts with **Off**. Choose **While Streaming** to use the Steam Remote Play, Nightjar or Moonlight detector where available. Other apps and unavailable detectors use the shared traffic sampler. Choose **While Open** to use the client’s running state. These choices work independently of AWDL controls.
 
-The bundled Apple-signed helper applies a system-wide Game Mode override. SteadyPlay restores the previous policy after the last qualifying app or stream ends or when you quit. Reopen SteadyPlay after a force-quit so it can recover any pending restoration. If you change the system policy during an override, SteadyPlay lets that change take effect for the rest of the session. The menu shows Game Mode status or a helper error.
+SteadyPlay restores the previous Game Mode policy after the last qualifying app or stream ends or when you quit. Reopen SteadyPlay after a force-quit so it can recover any pending restoration. If you change the system policy during an override, SteadyPlay lets that change take effect for the rest of the session. The menu shows Game Mode status or an error.
 
 ## Updates
 
@@ -66,8 +66,6 @@ Turn off **Open at Login** if enabled and quit SteadyPlay. To remove the AWDL pe
 
 ## Build and verify
 
-For a Git checkout, copy the Apple-signed `gamepolicyctl` from the DMG's `Source/Helpers` folder to `Helpers/gamepolicyctl` before building.
-
 On macOS with the Xcode Command Line Tools, run /bin/bash build.sh in the Source folder to build and sign the universal app in its build directory. You can run the portable policy tests from the same folder.
 
 ~~~sh
@@ -81,4 +79,4 @@ cc -std=c11 -Wall -Wextra -Werror -ISources Sources/UpdateVersion.c Tests/update
 /tmp/steadyplay-update-version-test
 ~~~
 
-The distributed app was cross-compiled for both Mac architectures. The bundled Game Mode helper targets Apple silicon.
+The distributed app was cross-compiled for both Mac architectures.

@@ -1,11 +1,15 @@
 #import "GameModeControl.h"
+#import "GameModeHelper.h"
 #import "GameModePolicy.h"
-#include <sys/sysctl.h>
 
 static NSString *policy_argument(GameModePolicy policy)
 {
     return policy == GameModePolicyOff ? @"off" : @"auto";
 }
+
+@interface GameModeControl ()
+@property(atomic, readwrite) BOOL available;
+@end
 
 @implementation GameModeControl {
     NSURL *_tool;
@@ -23,19 +27,8 @@ static NSString *policy_argument(GameModePolicy policy)
 {
     self = [super init];
     if (self) {
-        NSURL *bundle = NSBundle.mainBundle.bundleURL;
-        _tool = [bundle URLByAppendingPathComponent:@"Contents/Helpers/gamepolicyctl"];
-        _directory = [NSURL fileURLWithPath:[NSHomeDirectory()
-            stringByAppendingPathComponent:@"Library/Application Support/SteadyPlay"] isDirectory:YES];
+        _directory = game_mode_support_directory();
         _marker = [_directory URLByAppendingPathComponent:@"restore-game-mode"];
-
-        int arm = 0;
-        size_t length = sizeof(arm);
-        NSOperatingSystemVersion minimum = {14, 0, 0};
-        if ([NSProcessInfo.processInfo isOperatingSystemAtLeastVersion:minimum]) {
-            _available = sysctlbyname("hw.optional.arm64", &arm, &length, NULL, 0) == 0 && arm &&
-                [NSFileManager.defaultManager isExecutableFileAtPath:_tool.path];
-        }
         if ([NSFileManager.defaultManager fileExistsAtPath:_marker.path]) {
             NSString *saved = [NSString stringWithContentsOfURL:_marker encoding:NSUTF8StringEncoding error:NULL];
             if ([saved isEqualToString:@"auto"]) {
@@ -48,6 +41,12 @@ static NSString *policy_argument(GameModePolicy policy)
         }
     }
     return self;
+}
+
+- (void)prepareHelper
+{
+    _tool = prepare_game_mode_helper(NSBundle.mainBundle.bundleURL);
+    self.available = _tool != nil;
 }
 
 - (BOOL)restorePending
@@ -160,8 +159,10 @@ static NSString *policy_argument(GameModePolicy policy)
         _lastError = nil;
         return nil;
     }
-    if (!_available) {
-        _lastError = @"The Game Mode helper requires Apple silicon and macOS 14 or later.";
+    if (!self.available) {
+        _lastError = game_mode_supported()
+            ? @"SteadyPlay needs a verified Game Mode helper from Xcode to restore this setting."
+            : @"Game Mode control requires Apple silicon and macOS 14 or later.";
         return nil;
     }
 
