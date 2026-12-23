@@ -919,7 +919,10 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
         if (gameModeActivity) {
             [self->_history recordMessage:gameModeActivity];
         }
-        dispatch_async(dispatch_get_main_queue(), ^{
+        // AppKit waits in modal run-loop mode after NSTerminateLater. An update can
+        // call terminate from the main dispatch queue, so another block there would wait for it to return.
+        CFRunLoopRef mainRunLoop = CFRunLoopGetMain();
+        CFRunLoopPerformBlock(mainRunLoop, (__bridge CFStringRef)NSModalPanelRunLoopMode, ^{
             if (awdlFailure || gameModeFailure) {
                 [NSApp activateIgnoringOtherApps:YES];
                 NSAlert *alert = [NSAlert new];
@@ -948,6 +951,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
             [self->_timer invalidate];
             [sender replyToApplicationShouldTerminate:YES];
         });
+        CFRunLoopWakeUp(mainRunLoop);
     });
     return NSTerminateLater;
 }
