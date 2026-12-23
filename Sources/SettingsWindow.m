@@ -49,7 +49,7 @@ static NSString *rule_title(AppRule rule)
     }
 }
 
-@interface SettingsWindow () <NSTableViewDataSource, NSTableViewDelegate, NSTabViewDelegate>
+@interface SettingsWindow () <NSTableViewDataSource, NSTableViewDelegate, NSTabViewDelegate, NSWindowDelegate>
 @end
 
 @implementation SettingsWindow {
@@ -90,6 +90,7 @@ static NSString *rule_title(AppRule rule)
         _actions = actions;
         _updates = updates;
         window.title = @"SteadyPlay Settings";
+        window.delegate = self;
         window.minSize = NSMakeSize(708, 420);
         window.releasedWhenClosed = NO;
         window.tabbingMode = NSWindowTabbingModeDisallowed;
@@ -282,10 +283,21 @@ static NSString *rule_title(AppRule rule)
     [self reloadAppsSelecting:self.selectedApp.identifier];
     [self refreshGeneral];
     [self refreshUpdates];
-    [NSApp activateIgnoringOtherApps:YES];
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [self showWindow:nil];
     [self.window makeKeyAndOrderFront:nil];
+    if ([NSApp respondsToSelector:@selector(activate)]) {
+        [NSApp performSelector:@selector(activate)];
+    } else {
+        [NSApp activateIgnoringOtherApps:YES];
+    }
     [self refreshActivity];
+}
+
+- (void)windowWillClose:(NSNotification *)notification
+{
+    (void)notification;
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 }
 
 - (void)refreshGeneral

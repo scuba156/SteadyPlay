@@ -141,6 +141,29 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     return item;
 }
 
+- (void)configureMainMenu
+{
+    NSMenu *mainMenu = [NSMenu new];
+    NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"SteadyPlay"];
+    [mainMenu addItemWithTitle:appMenu.title action:NULL keyEquivalent:@""].submenu = appMenu;
+    [self addItem:@"Settings…" action:@selector(openSettings:) toMenu:appMenu].keyEquivalent = @",";
+    [appMenu addItem:NSMenuItem.separatorItem];
+    [self addItem:@"Quit SteadyPlay" action:@selector(quit:) toMenu:appMenu].keyEquivalent = @"q";
+
+    NSMenu *editMenu = [[NSMenu alloc] initWithTitle:@"Edit"];
+    [mainMenu addItemWithTitle:editMenu.title action:NULL keyEquivalent:@""].submenu = editMenu;
+    [editMenu addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+    [editMenu addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+    [editMenu addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+    [editMenu addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+
+    NSMenu *windowMenu = [[NSMenu alloc] initWithTitle:@"Window"];
+    [mainMenu addItemWithTitle:windowMenu.title action:NULL keyEquivalent:@""].submenu = windowMenu;
+    [windowMenu addItemWithTitle:@"Close Window" action:@selector(performClose:) keyEquivalent:@"w"];
+    NSApp.mainMenu = mainMenu;
+    NSApp.windowsMenu = windowMenu;
+}
+
 - (void)applicationDidFinishLaunching:(NSNotification *)notification
 {
     (void)notification;
@@ -149,6 +172,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
         return;
     }
 
+    [self configureMainMenu];
     _defaults = NSUserDefaults.standardUserDefaults;
     [_defaults registerDefaults:@{
         modeKey: @(ModeAutomatic), steamKey: @YES, nightjarKey: @YES, moonlightKey: @YES,
@@ -471,10 +495,16 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
 - (void)openSettings:(id)sender
 {
     (void)sender;
-    if (!_settings) {
-        _settings = [[SettingsWindow alloc] initWithActions:self updates:_updates];
-    }
-    [_settings open];
+    // Switch activation policy after the menu action finishes.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self->_quitting) {
+            return;
+        }
+        if (!self->_settings) {
+            self->_settings = [[SettingsWindow alloc] initWithActions:self updates:self->_updates];
+        }
+        [self->_settings open];
+    });
 }
 
 - (void)applicationDidBecomeActive:(NSNotification *)notification
