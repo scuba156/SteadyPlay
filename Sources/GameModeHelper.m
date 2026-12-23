@@ -16,10 +16,11 @@ static NSString *const xcodePath = @"Contents/Developer/usr/bin/gamepolicyctl";
 static NSString *const xcodeID = @"com.apple.dt.Xcode";
 static NSString *const versionKey = @"version";
 static NSString *const buildKey = @"build";
+static NSString *const importedKey = @"imported";
 
 @interface GameModeHelperOffer : NSObject
 @property(nonatomic, copy) NSURL *source;
-@property(nonatomic, copy) NSDictionary *version;
+@property(nonatomic, copy) NSDictionary *metadata;
 @property(nonatomic, copy) NSString *sourceDescription;
 @property(nonatomic) BOOL replacesCachedHelper;
 @end
@@ -52,11 +53,11 @@ static NSURL *metadata_url(NSURL *directory)
     return [directory URLByAppendingPathComponent:@"XcodeVersion.plist"];
 }
 
-static BOOL trusted_helper(NSURL *url)
+static BOOL verify_helper(NSURL *url, BOOL requireExecutable)
 {
     struct stat info;
-    if (!url || lstat(url.fileSystemRepresentation, &info) != 0 || !S_ISREG(info.st_mode) ||
-        ![NSFileManager.defaultManager isExecutableFileAtPath:url.path]) {
+    if (!url.isFileURL || lstat(url.fileSystemRepresentation, &info) != 0 || !S_ISREG(info.st_mode) ||
+        (requireExecutable && ![NSFileManager.defaultManager isExecutableFileAtPath:url.path])) {
         return NO;
     }
     SecStaticCodeRef code = NULL;
@@ -74,17 +75,23 @@ static BOOL trusted_helper(NSURL *url)
     return result == errSecSuccess;
 }
 
+static BOOL trusted_helper(NSURL *url)
+{
+    return verify_helper(url, YES);
+}
+
 NSURL *cached_game_mode_helper(void)
 {
     NSURL *url = [cache_directory() URLByAppendingPathComponent:helperName];
     return trusted_helper(url) ? url : nil;
 }
 
-// Swap the executable and its Xcode provenance together so an interrupted copy
+// Swap the executable and its provenance together so an interrupted copy
 // never replaces the last usable helper or records a mismatched version.
-static BOOL install_helper(NSURL *source, NSDictionary *version)
+static BOOL install_helper(NSURL *source, NSDictionary *metadata)
 {
-    if (!trusted_helper(source)) {
+    BOOL imported = [metadata[importedKey] isEqual:@YES];
+    if (!verify_helper(source, !imported)) {
         return NO;
     }
     NSFileManager *files = NSFileManager.defaultManager;
@@ -103,8 +110,9 @@ static BOOL install_helper(NSURL *source, NSDictionary *version)
     }
     NSURL *copy = [temporary URLByAppendingPathComponent:helperName];
     BOOL installed = NO;
-    if ([files copyItemAtURL:source toURL:copy error:NULL] && trusted_helper(copy) &&
-        [version writeToURL:metadata_url(temporary) error:NULL]) {
+    if ([files copyItemAtURL:source toURL:copy error:NULL] && verify_helper(copy, !imported) &&
+        (!imported || chmod(copy.fileSystemRepresentation, 0700) == 0) &&
+        [metadata writeToURL:metadata_url(temporary) error:NULL]) {
         NSURL *destination = cache_directory();
         struct stat existing;
         int status = lstat(destination.fileSystemRepresentation, &existing);
@@ -197,15 +205,25 @@ static NSURL *legacy_helper(NSURL *bundle)
     return trusted_helper(url) ? url : nil;
 }
 
-static GameModeHelperOffer *helper_offer(NSURL *source, NSDictionary *version,
+static GameModeHelperOffer *helper_offer(NSURL *source, NSDictionary *metadata,
                                         NSString *description, BOOL replacesCachedHelper)
 {
     GameModeHelperOffer *offer = [GameModeHelperOffer new];
     offer.source = source;
-    offer.version = version;
+    offer.metadata = metadata;
     offer.sourceDescription = description;
     offer.replacesCachedHelper = replacesCachedHelper;
     return offer;
+}
+
+GameModeHelperOffer *imported_game_mode_helper_offer(NSURL *file)
+{
+    if (!game_mode_supported() || !verify_helper(file, NO)) {
+        return nil;
+    }
+    NSString *path = file.path.stringByAbbreviatingWithTildeInPath;
+    return helper_offer(file, @{importedKey: @YES}, [@"the file you chose at " stringByAppendingString:path],
+                        cached_game_mode_helper() != nil);
 }
 
 GameModeHelperOffer *legacy_game_mode_helper_offer(NSURL *replacedBundle)
@@ -224,6 +242,9 @@ GameModeHelperOffer *game_mode_helper_offer(NSURL *runningBundle, BOOL hasCached
     }
     NSDictionary *previous = hasCachedHelper
         ? [NSDictionary dictionaryWithContentsOfURL:metadata_url(cache_directory()) error:NULL] : nil;
+    if ([previous[importedKey] isEqual:@YES]) {
+        return nil;
+    }
     for (NSDictionary *xcode in installed_xcodes()) {
         if (hasCachedHelper && version_string(previous[versionKey]).length &&
             compare_xcode_versions(xcode, previous) != NSOrderedDescending) {
@@ -258,13 +279,14 @@ static NSURL *copy_approved_helper(GameModeHelperOffer *offer)
 {
     @synchronized (GameModeHelperOffer.class) {
         NSURL *cached = cached_game_mode_helper();
-        if (cached) {
+        if (cached && ![offer.metadata[importedKey] isEqual:@YES]) {
             NSDictionary *current = [NSDictionary dictionaryWithContentsOfURL:metadata_url(cache_directory()) error:NULL];
-            if (!offer.version.count || compare_xcode_versions(offer.version, current) != NSOrderedDescending) {
+            if ([current[importedKey] isEqual:@YES] || !offer.metadata.count ||
+                compare_xcode_versions(offer.metadata, current) != NSOrderedDescending) {
                 return cached;
             }
         }
-        return install_helper(offer.source, offer.version)
+        return install_helper(offer.source, offer.metadata)
             ? [cache_directory() URLByAppendingPathComponent:helperName] : nil;
     }
 }
@@ -287,7 +309,8 @@ void request_game_mode_helper_copy(GameModeHelperOffer *offer, BOOL beforeUpdate
         @"The Apple-signed tool comes from %@. SteadyPlay will %@ the local copy at\n%@\n\n%@",
         offer.sourceDescription, offer.replacesCachedHelper ? @"replace" : @"save", destination, skip];
     [alert addButtonWithTitle:beforeUpdate ? @"Copy Helper and Continue"
-        : offer.replacesCachedHelper ? @"Replace Helper" : @"Copy Helper"];
+        : offer.replacesCachedHelper ? @"Replace Helper"
+        : [offer.metadata[importedKey] isEqual:@YES] ? @"Import Helper" : @"Copy Helper"];
     [alert addButtonWithTitle:beforeUpdate ? @"Cancel Update" : @"Later"];
     BOOL approved = [alert runModal] == NSAlertFirstButtonReturn;
     dispatch_async(queue, ^{

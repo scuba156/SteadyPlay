@@ -43,6 +43,7 @@ typedef NS_ENUM(NSInteger, AppRule) {
 - (NSString *)gameModeSetupStatus;
 - (BOOL)canSetUpGameMode;
 - (void)offerGameModeSetup:(nullable id)sender;
+- (void)chooseGameModeHelper:(nullable id)sender;
 - (NSArray<NSDictionary<NSString *, id> *> *)activityEntries;
 @end
 

@@ -338,6 +338,44 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     }
 }
 
+- (void)chooseGameModeHelper:(id)sender
+{
+    (void)sender;
+    if (!self.canSetUpGameMode) {
+        return;
+    }
+    _gameModeSetupInProgress = YES;
+    [_settings refreshGeneral];
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.title = @"Choose a Game Mode Helper";
+    panel.message = @"Select an original Apple-signed gamepolicyctl file.";
+    panel.prompt = @"Choose File";
+    panel.canChooseDirectories = NO;
+    panel.allowsMultipleSelection = NO;
+    [panel beginSheetModalForWindow:_settings.window completionHandler:^(NSModalResponse response) {
+        NSURL *file = response == NSModalResponseOK ? panel.URL : nil;
+        if (!file || self->_quitting) {
+            [self finishGameModeSetupAtLaunch:NO];
+            return;
+        }
+        dispatch_async(self->_gameModeWorker, ^{
+            GameModeHelperOffer *offer = imported_game_mode_helper_offer(file);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (self->_quitting) {
+                    return;
+                }
+                if (offer) {
+                    [self presentGameModeHelperOffer:offer atLaunch:NO];
+                } else {
+                    [self alert:@"Could not verify the Game Mode helper"
+                         detail:@"Select a regular gamepolicyctl file with its original Apple signature."];
+                    [self finishGameModeSetupAtLaunch:NO];
+                }
+            });
+        });
+    }];
+}
+
 - (void)checkGameModeSetupAtLaunch:(BOOL)launch
 {
     if (_quitting) {
@@ -365,26 +403,31 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
                     [self alert:@"Game Mode Setup Needed"
                          detail:@"SteadyPlay uses Apple’s gamepolicyctl tool to enable Game Mode for the apps and streams "
                                 @"you choose. Game Mode can reduce Bluetooth controller latency.\n\n"
-                                @"Install a compatible version of Xcode, then choose Set Up Game Mode in Settings → General. "
-                                @"You can continue using SteadyPlay with Game Mode automation unavailable."];
+                                @"In Settings → General, choose Set Up Game Mode to use a compatible Xcode installation "
+                                @"or Import Game Mode Helper to select an Apple-signed gamepolicyctl file."];
                 } else if (!launch) {
                     [self alert:@"Game Mode Is Ready" detail:@"SteadyPlay can use the verified local Game Mode helper."];
                 }
                 [self finishGameModeSetupAtLaunch:launch];
                 return;
             }
-            request_game_mode_helper_copy(offer, NO, self->_gameModeWorker, ^(NSURL *helper, BOOL approved) {
-                if (helper) {
-                    [self->_gameModeControl refreshCachedHelper];
-                }
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    if (!self->_quitting && approved && !helper) {
-                        [self alert:@"Game Mode Setup Failed"
-                             detail:@"SteadyPlay could not verify or save the local helper. You can retry in Settings → General."];
-                    }
-                    [self finishGameModeSetupAtLaunch:launch];
-                });
-            });
+            [self presentGameModeHelperOffer:offer atLaunch:launch];
+        });
+    });
+}
+
+- (void)presentGameModeHelperOffer:(GameModeHelperOffer *)offer atLaunch:(BOOL)launch
+{
+    request_game_mode_helper_copy(offer, NO, _gameModeWorker, ^(NSURL *helper, BOOL approved) {
+        if (helper) {
+            [self->_gameModeControl refreshCachedHelper];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!self->_quitting && approved && !helper) {
+                [self alert:@"Game Mode Setup Failed"
+                     detail:@"SteadyPlay could not verify or save the local helper. You can retry in Settings → General."];
+            }
+            [self finishGameModeSetupAtLaunch:launch];
         });
     });
 }
@@ -617,7 +660,8 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
 
 - (BOOL)canSetUpGameMode
 {
-    return _gameModeSupported && _permissionChecked && !_permissionSetupInProgress && !_gameModeSetupInProgress;
+    return !_quitting && _permissionChecked && !_permissionSetupInProgress && !_gameModeSetupInProgress &&
+           _gameModeSupported;
 }
 
 - (void)updateMenuSettings

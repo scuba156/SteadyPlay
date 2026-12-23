@@ -70,6 +70,7 @@ static NSString *rule_title(AppRule rule)
     NSButton *_resetAWDL;
     NSTextField *_gameModeSetupStatus;
     NSButton *_setUpGameMode;
+    NSButton *_importGameModeHelper;
     NSButton *_automaticUpdates;
     NSButton *_prereleases;
     NSButton *_checkNow;
@@ -162,7 +163,7 @@ static NSString *rule_title(AppRule rule)
 {
     return [_actions gameModeAvailable]
         ? @"Steam, Nightjar and Moonlight have built-in detection. Other clients use incoming traffic."
-        : @"Game Mode control requires Apple silicon, macOS 14 or later, and setup from Xcode.";
+        : @"Set up Game Mode in General on an Apple silicon Mac with macOS 14 or later.";
 }
 
 - (void)refreshGameModeAvailability
@@ -196,12 +197,14 @@ static NSString *rule_title(AppRule rule)
     _gameModeSetupStatus = note(@"Checking Game Mode setup…");
     _setUpGameMode = [NSButton buttonWithTitle:@"Set Up Game Mode…"
                                        target:_actions action:@selector(offerGameModeSetup:)];
-    NSStackView *gameMode = [NSStackView stackViewWithViews:@[_gameModeSetupStatus, _setUpGameMode]];
+    _importGameModeHelper = [NSButton buttonWithTitle:@"Import Game Mode Helper…"
+                                              target:_actions action:@selector(chooseGameModeHelper:)];
+    NSStackView *gameMode = [NSStackView stackViewWithViews:@[_setUpGameMode, _importGameModeHelper]];
     gameMode.alignment = NSLayoutAttributeCenterY;
     gameMode.spacing = 14;
     section(view, @[
         _login, mode, note(@"SteadyPlay remembers your AWDL choice when it restarts."),
-        _permission, permission, gameMode
+        _permission, permission, _gameModeSetupStatus, gameMode
     ]);
 }
 
@@ -297,6 +300,7 @@ static NSString *rule_title(AppRule rule)
     _gameModeSetupStatus.stringValue = [_actions gameModeSetupStatus];
     _setUpGameMode.title = [_actions gameModeAvailable] ? @"Check Game Mode Setup…" : @"Set Up Game Mode…";
     _setUpGameMode.enabled = [_actions canSetUpGameMode];
+    _importGameModeHelper.enabled = _setUpGameMode.enabled;
 }
 
 - (void)refreshActivity
