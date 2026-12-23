@@ -5,5 +5,6 @@
 @property(nonatomic, readonly) AWDLState state;
 @property(nonatomic, readonly) BOOL restorePending;
 @property(nonatomic, readonly, copy) NSString *lastError;
-- (AWDLAction)updateSuppressing:(BOOL)suppress forceUp:(BOOL)forceUp immediate:(BOOL)immediate;
+- (AWDLAction)updateSuppressing:(BOOL)suppress forceUp:(BOOL)forceUp immediate:(BOOL)immediate
+               permissionReady:(BOOL)permissionReady;
 @end

@@ -7,6 +7,6 @@
 @property(nonatomic, readonly, copy) NSString *lastError;
 
 // Use the same serial queue for helper setup, updates, and restoration.
-- (void)prepareHelper;
+- (void)refreshCachedHelper;
 - (NSString *)updateForApps:(NSArray<NSString *> *)apps immediate:(BOOL)immediate;
 @end

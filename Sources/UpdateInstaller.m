@@ -14,6 +14,7 @@
 
 @interface PreparedUpdate : NSObject
 @property(nonatomic, copy) NSURL *directory;
+@property(nonatomic, strong, nullable) GameModeHelperOffer *helperToPreserve;
 @property(nonatomic) dev_t device;
 @property(nonatomic) ino_t inode;
 @end
@@ -200,7 +201,13 @@ PreparedUpdate *prepare_update(NSURL *image, unsigned long long size, NSString *
     update.directory = directory;
     update.device = original.st_dev;
     update.inode = original.st_ino;
+    update.helperToPreserve = legacy_game_mode_helper_offer(installed);
     return update;
+}
+
+GameModeHelperOffer *update_helper_to_preserve(PreparedUpdate *update)
+{
+    return update.helperToPreserve;
 }
 
 void discard_update(PreparedUpdate *update)
@@ -265,11 +272,6 @@ int install_staged_update(NSString *stagingPath, pid_t parent, dev_t device, ino
     if (!directory_at_url(installed, &original) || original.st_dev != device || original.st_ino != inode) {
         [NSFileManager.defaultManager removeItemAtURL:staging error:NULL];
         return installer_error(@"The installed app changed while preparing the update.");
-    }
-    if (!preserve_game_mode_helper(installed)) {
-        [NSFileManager.defaultManager removeItemAtURL:staging error:NULL];
-        run_tool(@"/usr/bin/open", @[@"-n", @"-g", installed.path]);
-        return installer_error(@"SteadyPlay could not preserve the existing Game Mode helper, so the update was cancelled.");
     }
     if (renameatx_np(AT_FDCWD, candidate.fileSystemRepresentation, AT_FDCWD,
                      installed.fileSystemRepresentation, RENAME_SWAP) != 0) {

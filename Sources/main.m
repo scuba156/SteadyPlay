@@ -4,6 +4,7 @@
 #import "AWDLPermissions.h"
 #import "ActivityHistory.h"
 #import "GameModeControl.h"
+#import "GameModeHelper.h"
 #import "SettingsWindow.h"
 #import "StreamMonitor.h"
 #import "TrafficMonitor.h"
@@ -114,6 +115,9 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     BOOL _permissionSetupInProgress;
     BOOL _permissionChecked;
     BOOL _permissionReady;
+    BOOL _gameModeSupported;
+    BOOL _gameModeSetupInProgress;
+    BOOL _gameModeSetupChecked;
     BOOL _gameModeBusy;
     NSString *_error;
     NSString *_gameModeError;
@@ -154,6 +158,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     _history = [[ActivityHistory alloc] initWithDefaults:_defaults];
     _gameModeControl = [GameModeControl new];
     _gameModeWorker = dispatch_queue_create("local.steadyplay.game-mode", DISPATCH_QUEUE_SERIAL);
+    _gameModeSupported = game_mode_supported();
     _updates = [[UpdateController alloc] initWithDefaults:_defaults];
 
     _statusItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
@@ -194,17 +199,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     _timer = [NSTimer timerWithTimeInterval:1 target:self selector:@selector(tick:) userInfo:nil repeats:YES];
     [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
     [self checkPermissionAtLaunch];
-    dispatch_async(_gameModeWorker, ^{
-        [self->_gameModeControl prepareHelper];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (!self->_quitting) {
-                [self->_settings refreshGameModeAvailability];
-                [self tick:nil];
-            }
-        });
-    });
     [self tick:nil];
-    [_updates start];
 }
 
 - (void)checkPermissionAtLaunch
@@ -215,8 +210,15 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
             self->_permissionChecked = YES;
             self->_permissionReady = ready;
             [self->_settings refreshGeneral];
-            if (!self->_quitting && !ready) {
-                [self offerPermissionSetup:nil];
+            if (self->_quitting) {
+                return;
+            }
+            if (ready) {
+                [self checkGameModeSetupAtLaunch:YES];
+            } else {
+                [self promptForAWDLPermissionThen:^{
+                    [self checkGameModeSetupAtLaunch:YES];
+                }];
             }
         });
     });
@@ -225,32 +227,46 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
 - (void)offerPermissionSetup:(id)sender
 {
     (void)sender;
-    if (_permissionSetupInProgress) {
+    if (self.canSetUpAWDL) {
+        [self promptForAWDLPermissionThen:nil];
+    }
+}
+
+- (void)promptForAWDLPermissionThen:(void (^)(void))completion
+{
+    if (_quitting || _permissionSetupInProgress) {
         return;
     }
     _permissionSetupInProgress = YES;
     [_settings refreshGeneral];
     [NSApp activateIgnoringOtherApps:YES];
     NSAlert *alert = [NSAlert new];
-    alert.messageText = @"Set Up AWDL Control";
-    alert.informativeText = @"Approve with your Mac administrator account to let SteadyPlay turn awdl0 up and down.";
-    [alert addButtonWithTitle:@"Set Up"];
+    alert.messageText = @"AWDL Permission Required";
+    alert.informativeText = @"SteadyPlay needs permission to turn awdl0 up and down. Choose Set Up AWDL to request administrator approval for those two commands.";
+    [alert addButtonWithTitle:@"Set Up AWDL"];
     [alert addButtonWithTitle:@"Later"];
     if ([alert runModal] != NSAlertFirstButtonReturn) {
         _permissionSetupInProgress = NO;
         [_settings refreshGeneral];
+        if (completion) {
+            completion();
+        }
         return;
     }
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSString *error = awdl_configure_permission(YES);
+        BOOL ready = !error && awdl_permission_ready();
+        if (!error && !ready) {
+            error = @"macOS could not confirm permission for both AWDL commands.";
+        }
         dispatch_async(dispatch_get_main_queue(), ^{
             self->_permissionSetupInProgress = NO;
             if (self->_quitting) {
                 return;
             }
             self->_permissionChecked = YES;
-            self->_permissionReady = error == nil;
+            self->_permissionReady = ready;
             [self->_settings refreshGeneral];
             if (error.length) {
                 dispatch_async(self->_worker, ^{
@@ -260,8 +276,82 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
             } else if (!error) {
                 [self applySettings];
             }
+            if (completion) {
+                completion();
+            }
         });
     });
+}
+
+- (void)offerGameModeSetup:(id)sender
+{
+    (void)sender;
+    if (self.canSetUpGameMode) {
+        [self checkGameModeSetupAtLaunch:NO];
+    }
+}
+
+- (void)checkGameModeSetupAtLaunch:(BOOL)launch
+{
+    if (_quitting) {
+        return;
+    }
+    if (!_gameModeSupported) {
+        if (launch) {
+            [_updates start];
+        }
+        return;
+    }
+    _gameModeSetupInProgress = YES;
+    [_settings refreshGeneral];
+    dispatch_async(_gameModeWorker, ^{
+        [self->_gameModeControl refreshCachedHelper];
+        BOOL available = self->_gameModeControl.available;
+        GameModeHelperOffer *offer = game_mode_helper_offer(NSBundle.mainBundle.bundleURL, available);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self->_quitting) {
+                return;
+            }
+            [self->_settings refreshGameModeAvailability];
+            if (!offer) {
+                if (!available) {
+                    [self alert:@"Game Mode Setup Needed"
+                         detail:@"SteadyPlay needs an Apple-signed helper from Xcode for Game Mode rules. Install a compatible version of Xcode, then choose Set Up Game Mode in Settings → General."];
+                } else if (!launch) {
+                    [self alert:@"Game Mode Is Ready" detail:@"SteadyPlay can use the verified local Game Mode helper."];
+                }
+                [self finishGameModeSetupAtLaunch:launch];
+                return;
+            }
+            request_game_mode_helper_copy(offer, NO, self->_gameModeWorker, ^(NSURL *helper, BOOL approved) {
+                if (helper) {
+                    [self->_gameModeControl refreshCachedHelper];
+                }
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (!self->_quitting && approved && !helper) {
+                        [self alert:@"Game Mode Setup Failed"
+                             detail:@"SteadyPlay could not verify or save the local helper. You can retry in Settings → General."];
+                    }
+                    [self finishGameModeSetupAtLaunch:launch];
+                });
+            });
+        });
+    });
+}
+
+- (void)finishGameModeSetupAtLaunch:(BOOL)launch
+{
+    _gameModeSetupInProgress = NO;
+    _gameModeSetupChecked = YES;
+    if (_quitting) {
+        return;
+    }
+    [_settings refreshGeneral];
+    [_settings refreshGameModeAvailability];
+    [self tick:nil];
+    if (launch) {
+        [_updates start];
+    }
 }
 
 - (NSDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *)watchRules
@@ -452,7 +542,23 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
 
 - (BOOL)canSetUpAWDL
 {
-    return _permissionChecked && !_permissionReady && !_permissionSetupInProgress;
+    return _permissionChecked && !_permissionReady && !_permissionSetupInProgress && !_gameModeSetupInProgress;
+}
+
+- (NSString *)gameModeSetupStatus
+{
+    if (!_gameModeSupported) {
+        return @"Game Mode requires Apple silicon and macOS 14 or later.";
+    }
+    if (_gameModeSetupInProgress || !_gameModeSetupChecked) {
+        return @"Checking Game Mode setup…";
+    }
+    return self.gameModeAvailable ? @"Game Mode is ready." : @"Game Mode needs setup.";
+}
+
+- (BOOL)canSetUpGameMode
+{
+    return _gameModeSupported && _permissionChecked && !_permissionSetupInProgress && !_gameModeSetupInProgress;
 }
 
 - (void)updateMenuSettings
@@ -557,6 +663,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     BOOL reset = _settingsChanged;
     _settingsChanged = NO;
     BOOL forceUp = _forceUp;
+    BOOL permissionReady = _permissionReady;
     ControlMode mode = [_defaults integerForKey:modeKey];
     BOOL watchSteam = [_defaults boolForKey:steamKey];
     BOOL watchNightjar = [_defaults boolForKey:nightjarKey];
@@ -626,7 +733,8 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
         }
         BOOL activityGrace = self->_lastActivityAt > 0 && now - self->_lastActivityAt <= 3;
         BOOL suppress = mode == ModeKeepDown || (mode == ModeAutomatic && activityGrace);
-        AWDLAction action = [self->_control updateSuppressing:suppress forceUp:forceUp immediate:reset];
+        AWDLAction action = [self->_control updateSuppressing:suppress forceUp:forceUp immediate:reset
+                                              permissionReady:permissionReady];
         AWDLState state = self->_control.state;
         NSString *error = self->_control.lastError;
 
@@ -789,6 +897,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
         return NSTerminateLater;
     }
     _quitting = YES;
+    BOOL permissionReady = _permissionReady;
 
     __block NSString *awdlFailure;
     __block NSString *gameModeFailure;
@@ -796,7 +905,8 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     dispatch_group_t restoration = dispatch_group_create();
     dispatch_group_async(restoration, _worker, ^{
         [self->_trafficMonitor stop];
-        AWDLAction action = [self->_control updateSuppressing:NO forceUp:NO immediate:YES];
+        AWDLAction action = [self->_control updateSuppressing:NO forceUp:NO immediate:YES
+                                              permissionReady:permissionReady];
         [self->_history recordSources:nil state:self->_control.state
                                action:action reason:@"SteadyPlay quit" error:self->_control.lastError];
         awdlFailure = self->_control.restorePending ? self->_control.lastError : nil;
@@ -853,7 +963,7 @@ int main(int argc, const char *argv[])
         }
         if (argc == 2 && strcmp(argv[1], "--remove-awdl-access") == 0) {
             AWDLControl *control = [AWDLControl new];
-            [control updateSuppressing:NO forceUp:NO immediate:YES];
+            [control updateSuppressing:NO forceUp:NO immediate:YES permissionReady:awdl_permission_ready()];
             if (control.restorePending && control.lastError) {
                 fprintf(stderr, "%s\n", control.lastError.UTF8String);
                 return 1;

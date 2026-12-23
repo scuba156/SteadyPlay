@@ -88,8 +88,14 @@ static NSString *run_action(AWDLAction action)
 }
 
 - (AWDLAction)updateSuppressing:(BOOL)suppress forceUp:(BOOL)forceUp immediate:(BOOL)immediate
+               permissionReady:(BOOL)permissionReady
 {
     _state = current_state();
+    if (!permissionReady) {
+        _lastError = _restorePending && _state != AWDLUp
+            ? @"Set up AWDL control to restore awdl0." : nil;
+        return AWDLNoChange;
+    }
     AWDLAction action = awdl_action(_state, suppress, _restorePending, forceUp);
     NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
     if (action == AWDLNoChange) {

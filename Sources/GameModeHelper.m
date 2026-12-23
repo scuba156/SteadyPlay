@@ -17,6 +17,16 @@ static NSString *const xcodeID = @"com.apple.dt.Xcode";
 static NSString *const versionKey = @"version";
 static NSString *const buildKey = @"build";
 
+@interface GameModeHelperOffer : NSObject
+@property(nonatomic, copy) NSURL *source;
+@property(nonatomic, copy) NSDictionary *version;
+@property(nonatomic, copy) NSString *sourceDescription;
+@property(nonatomic) BOOL replacesCachedHelper;
+@end
+
+@implementation GameModeHelperOffer
+@end
+
 BOOL game_mode_supported(void)
 {
     NSOperatingSystemVersion minimum = {14, 0, 0};
@@ -64,7 +74,7 @@ static BOOL trusted_helper(NSURL *url)
     return result == errSecSuccess;
 }
 
-static NSURL *cached_helper(void)
+NSURL *cached_game_mode_helper(void)
 {
     NSURL *url = [cache_directory() URLByAppendingPathComponent:helperName];
     return trusted_helper(url) ? url : nil;
@@ -187,36 +197,47 @@ static NSURL *legacy_helper(NSURL *bundle)
     return trusted_helper(url) ? url : nil;
 }
 
-BOOL preserve_game_mode_helper(NSURL *replacedBundle)
+static GameModeHelperOffer *helper_offer(NSURL *source, NSDictionary *version,
+                                        NSString *description, BOOL replacesCachedHelper)
 {
-    if (!game_mode_supported() || cached_helper()) {
-        return YES;
-    }
-    NSURL *legacy = legacy_helper(replacedBundle);
-    return !legacy || install_helper(legacy, @{});
+    GameModeHelperOffer *offer = [GameModeHelperOffer new];
+    offer.source = source;
+    offer.version = version;
+    offer.sourceDescription = description;
+    offer.replacesCachedHelper = replacesCachedHelper;
+    return offer;
 }
 
-NSURL *prepare_game_mode_helper(NSURL *runningBundle)
+GameModeHelperOffer *legacy_game_mode_helper_offer(NSURL *replacedBundle)
+{
+    if (!game_mode_supported() || cached_game_mode_helper()) {
+        return nil;
+    }
+    NSURL *legacy = legacy_helper(replacedBundle);
+    return legacy ? helper_offer(legacy, @{}, @"the installed copy of SteadyPlay", NO) : nil;
+}
+
+GameModeHelperOffer *game_mode_helper_offer(NSURL *runningBundle, BOOL hasCachedHelper)
 {
     if (!game_mode_supported()) {
         return nil;
     }
-    NSURL *cached = cached_helper();
-    NSDictionary *previous = cached
+    NSDictionary *previous = hasCachedHelper
         ? [NSDictionary dictionaryWithContentsOfURL:metadata_url(cache_directory()) error:NULL] : nil;
     for (NSDictionary *xcode in installed_xcodes()) {
-        if (cached && version_string(previous[versionKey]).length &&
+        if (hasCachedHelper && version_string(previous[versionKey]).length &&
             compare_xcode_versions(xcode, previous) != NSOrderedDescending) {
             break;
         }
         NSURL *source = [xcode[@"bundle"] URLByAppendingPathComponent:xcodePath].URLByResolvingSymlinksInPath;
         NSDictionary *version = @{versionKey: xcode[versionKey], buildKey: xcode[buildKey]};
-        if (install_helper(source, version)) {
-            return [cache_directory() URLByAppendingPathComponent:helperName];
+        if (trusted_helper(source)) {
+            NSString *description = [NSString stringWithFormat:@"Xcode %@", version[versionKey]];
+            return helper_offer(source, version, description, hasCachedHelper);
         }
     }
-    if (cached) {
-        return cached;
+    if (hasCachedHelper) {
+        return nil;
     }
 
     // Opening the helper-free build before replacing an older installed copy
@@ -226,9 +247,46 @@ NSURL *prepare_game_mode_helper(NSURL *runningBundle)
         stringByAppendingPathComponent:@"Applications/SteadyPlay.app"] isDirectory:YES];
     for (NSURL *bundle in @[runningBundle, system, personal]) {
         NSURL *legacy = legacy_helper(bundle);
-        if (legacy && install_helper(legacy, @{})) {
-            return [cache_directory() URLByAppendingPathComponent:helperName];
+        if (legacy) {
+            return helper_offer(legacy, @{}, @"an installed copy of SteadyPlay", NO);
         }
     }
     return nil;
+}
+
+static NSURL *copy_approved_helper(GameModeHelperOffer *offer)
+{
+    @synchronized (GameModeHelperOffer.class) {
+        NSURL *cached = cached_game_mode_helper();
+        if (cached) {
+            NSDictionary *current = [NSDictionary dictionaryWithContentsOfURL:metadata_url(cache_directory()) error:NULL];
+            if (!offer.version.count || compare_xcode_versions(offer.version, current) != NSOrderedDescending) {
+                return cached;
+            }
+        }
+        return install_helper(offer.source, offer.version)
+            ? [cache_directory() URLByAppendingPathComponent:helperName] : nil;
+    }
+}
+
+void request_game_mode_helper_copy(GameModeHelperOffer *offer, BOOL beforeUpdate, dispatch_queue_t queue,
+                                  void (^completion)(NSURL *, BOOL))
+{
+    [NSApp activateIgnoringOtherApps:YES];
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = beforeUpdate ? @"Keep Game Mode Available After Updating"
+        : offer.replacesCachedHelper ? @"Update the Game Mode Helper" : @"Set Up Game Mode";
+    NSString *destination = [cache_directory() URLByAppendingPathComponent:helperName].path.stringByAbbreviatingWithTildeInPath;
+    alert.informativeText = [NSString stringWithFormat:
+        @"SteadyPlay found an Apple-signed Game Mode helper in %@. %@\n\n%@",
+        offer.sourceDescription, offer.replacesCachedHelper ? @"Replace the local copy at:" : @"Save a local copy at:",
+        destination];
+    [alert addButtonWithTitle:beforeUpdate ? @"Copy Helper and Continue"
+        : offer.replacesCachedHelper ? @"Replace Helper" : @"Copy Helper"];
+    [alert addButtonWithTitle:beforeUpdate ? @"Cancel Update" : @"Later"];
+    BOOL approved = [alert runModal] == NSAlertFirstButtonReturn;
+    dispatch_async(queue, ^{
+        NSURL *installed = approved ? copy_approved_helper(offer) : nil;
+        completion(installed, approved);
+    });
 }

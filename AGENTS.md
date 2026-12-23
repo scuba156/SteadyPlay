@@ -28,6 +28,7 @@
 
 - Limit the administrator-approved AWDL permission to `/sbin/ifconfig awdl0 up` and `/sbin/ifconfig awdl0 down`.
 - Keep the `gamepolicyctl` executable out of Git, release assets, and DMGs. Provision it from local Xcode or a previous installation and verify its original Apple signature.
+- Ask for explicit button approval before setting up AWDL permissions or copying or replacing the Game Mode helper.
 
 ## Packaging and releases
 

@@ -43,9 +43,9 @@ static NSString *policy_argument(GameModePolicy policy)
     return self;
 }
 
-- (void)prepareHelper
+- (void)refreshCachedHelper
 {
-    _tool = prepare_game_mode_helper(NSBundle.mainBundle.bundleURL);
+    _tool = game_mode_supported() ? cached_game_mode_helper() : nil;
     self.available = _tool != nil;
 }
 

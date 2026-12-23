@@ -38,6 +38,9 @@ typedef NS_ENUM(NSInteger, AppRule) {
 - (NSString *)awdlPermissionStatus;
 - (BOOL)canSetUpAWDL;
 - (void)offerPermissionSetup:(nullable id)sender;
+- (NSString *)gameModeSetupStatus;
+- (BOOL)canSetUpGameMode;
+- (void)offerGameModeSetup:(nullable id)sender;
 - (NSArray<NSDictionary<NSString *, id> *> *)activityEntries;
 @end
 

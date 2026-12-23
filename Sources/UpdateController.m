@@ -1,4 +1,5 @@
 #import "UpdateController.h"
+#import "GameModeHelper.h"
 #import "UpdateInstaller.h"
 #import "UpdateVersion.h"
 
@@ -278,9 +279,7 @@ static NSString *eligible_tag(NSDictionary *release, NSString *installed, BOOL i
             ? prepare_update(location, release.size, release.digest, release.tag, &preparationError) : nil;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (update) {
-                self->_pendingInstallation = update;
-                [self showStatus:@"Restarting to install the update…" busy:YES];
-                [NSApp terminate:nil];
+                [self prepareToRestartWithUpdate:update];
             } else {
                 NSString *message = preparationError.localizedDescription ?: @"Could not download the update DMG.";
                 [self showStatus:message busy:NO];
@@ -292,6 +291,42 @@ static NSString *eligible_tag(NSDictionary *release, NSString *installed, BOOL i
             }
         });
     }] resume];
+}
+
+- (void)prepareToRestartWithUpdate:(PreparedUpdate *)update
+{
+    GameModeHelperOffer *offer = update_helper_to_preserve(update);
+    if (!offer) {
+        [self restartToInstall:update];
+        return;
+    }
+    [self showStatus:@"Waiting for approval to copy the Game Mode helper…" busy:YES];
+    request_game_mode_helper_copy(offer, YES, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
+        ^(NSURL *helper, BOOL approved) {
+            if (!helper) {
+                discard_update(update);
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (helper) {
+                    [self restartToInstall:update];
+                    return;
+                }
+                [self showStatus:@"Update cancelled. You can check again when ready." busy:NO];
+                if (approved) {
+                    NSAlert *alert = [NSAlert new];
+                    alert.messageText = @"Update Cancelled";
+                    alert.informativeText = @"SteadyPlay couldn’t verify or save the previous Game Mode helper.";
+                    [alert runModal];
+                }
+            });
+        });
+}
+
+- (void)restartToInstall:(PreparedUpdate *)update
+{
+    _pendingInstallation = update;
+    [self showStatus:@"Restarting to install the update…" busy:YES];
+    [NSApp terminate:nil];
 }
 
 - (BOOL)launchPendingInstallation:(NSError **)error
