@@ -63,6 +63,31 @@ static NSString *rule_title(AppRule rule)
     }
 }
 
+@interface AppRulePopUpButton : NSPopUpButton
+@property(nonatomic, weak) NSTableView *table;
+@end
+
+@implementation AppRulePopUpButton
+- (BOOL)acceptsFirstMouse:(NSEvent *)event
+{
+    return self.enabled;
+}
+
+- (void)mouseDown:(NSEvent *)event
+{
+    // Select before AppKit starts tracking the menu, without rebuilding its row.
+    NSTableView *table = self.table;
+    NSInteger row = [table rowForView:self];
+    if (self.enabled && !self.window.isKeyWindow) {
+        [self.window makeKeyAndOrderFront:nil];
+    }
+    if (self.enabled && table && row >= 0 && table.selectedRow != row) {
+        [table selectRowIndexes:[NSIndexSet indexSetWithIndex:row] byExtendingSelection:NO];
+    }
+    [super mouseDown:event];
+}
+@end
+
 @interface SettingsWindow () <NSTableViewDataSource, NSTableViewDelegate, NSTabViewDelegate, NSWindowDelegate>
 @end
 
@@ -427,7 +452,9 @@ static NSString *rule_title(AppRule rule)
     }
     BOOL gameMode = column == table.tableColumns[2];
     AppRule rule = gameMode ? app.gameModeRule : app.awdlRule;
-    NSPopUpButton *popup = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    AppRulePopUpButton *popup = [[AppRulePopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    popup.table = table;
+    popup.autoenablesItems = NO;
     popup.target = self;
     popup.action = gameMode ? @selector(changeGameModeRule:) : @selector(changeAWDLRule:);
     [popup setAccessibilityLabel:[NSString stringWithFormat:@"%@, %@", column.title, app.name]];
@@ -438,7 +465,7 @@ static NSString *rule_title(AppRule rule)
         add_choice(popup, title, AppRuleOff);
         popup.toolTip = [self gameModeAvailabilityText];
         popup.enabled = NO;
-        return popup;
+        return centered_cell(popup);
     }
     for (AppRule choice = AppRuleOff; choice <= AppRuleWhileStreaming; choice++) {
         NSString *title = gameMode && choice == AppRuleOff ? @"macOS Default" : rule_title(choice);
@@ -453,12 +480,12 @@ static NSString *rule_title(AppRule rule)
     [popup selectItemWithTag:rule];
     if (gameMode && rule == AppRuleOff) {
         popup.toolTip = @"SteadyPlay leaves Game Mode up to macOS for this app.";
-        return popup;
+    } else {
+        popup.toolTip = app.hasBuiltInDetection && rule != AppRuleTraffic && rule != AppRuleBuiltInAndTraffic
+            ? @"While Streaming uses the app’s built-in detector when available."
+            : @"Network detection estimates when you’re streaming from incoming traffic for the monitored processes.";
     }
-    popup.toolTip = app.hasBuiltInDetection && rule != AppRuleTraffic && rule != AppRuleBuiltInAndTraffic
-        ? @"While Streaming uses the app’s built-in detector when available."
-        : @"Network detection estimates when you’re streaming from incoming traffic for the monitored processes.";
-    return popup;
+    return centered_cell(popup);
 }
 
 - (void)tableViewSelectionDidChange:(NSNotification *)notification
