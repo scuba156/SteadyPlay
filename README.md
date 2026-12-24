@@ -14,19 +14,20 @@ The app is ad-hoc signed. If macOS blocks it because it cannot verify the develo
 
 ## Use
 
-- The **wireless controller** icon means nearby Apple connections are on. A **slashed controller** means they are paused. A **circled question mark** means macOS is currently unable to report their status. Hover over the icon or open the menu to read the status.
-- **Automatic** is the default. The menu shows nearby connection status, stream activity and Game Mode status. **Pause Stream Smoothing** turns nearby Apple connections back on. **Keep Nearby Apple Connections Paused** overrides detection until you choose another mode. Select **Automatic** to resume using app rules.
+- A **wireless controller** means Stream Smoothing is inactive. A **slashed controller** means it’s active. A **circled question mark** means the status is unavailable.
+- **Automatic** (default) follows your Stream Smoothing rules in Settings → Apps.
+- **Always On** keeps Stream Smoothing active while SteadyPlay runs. **Always Off** turns it off and restores nearby Apple connections. Both override app rules until you change modes. Game Mode follows its own rules.
 - SteadyPlay restores connections it paused after the last qualifying app or stream ends. Dedicated detectors have about three seconds of grace. Traffic-based detection also has a quiet period before the stream clears.
 - **Quit SteadyPlay** restores nearby Apple connections if the app paused them.
 
-AirDrop and other Apple peer-to-peer features may be unavailable while nearby Apple connections are paused. Regular Wi-Fi stays enabled. If you force-quit SteadyPlay while it has paused those connections, reopen it and choose **Pause Stream Smoothing** to restore them.
+AirDrop and other Apple peer-to-peer features may be unavailable while nearby Apple connections are paused. Regular Wi-Fi stays enabled. If you force-quit SteadyPlay while it has paused those connections, reopen it and choose **Always Off** to restore them.
 
 ## Settings
 
 - **Apps** has one row per configured app. Choose **Add App…** to pick a running app or browse for an installed one. Under **Stream Smoothing**, choose **While Open** to pause nearby Apple connections whenever the app runs, **While Streaming** to pause them during a session, or **Off** to skip smoothing for that app. Set **Game Mode** independently in the next column.
 - **While Streaming** uses dedicated signals for Steam Remote Play, Nightjar and Moonlight, and incoming traffic for other apps. Steam, Nightjar and Moonlight also offer **While Streaming (Traffic)** under **Stream Smoothing**. Existing combinations of dedicated and manual detection stay selected until you choose a new rule.
 - Select an app and open **Processes…** to choose which executables count for traffic-based detection. Start a session first if a helper appears only during a connection. Clear all selections to watch all detected processes. Your selection is saved when the helpers restart and applies to traffic detection for both Stream Smoothing and Game Mode.
-- **General** contains Open at Login, the Stream Smoothing mode and permission setup. **Activity** shows the last 25 events, including stream detection, nearby connection changes, Game Mode changes and errors. History is saved locally across restarts.
+- **General** contains Open at Login, the Stream Smoothing mode and permission setup. **Activity** shows the last 25 events, including stream detection, Stream Smoothing changes, Game Mode changes and errors. History is saved locally across restarts.
 
 ## Game Mode
 

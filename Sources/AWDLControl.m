@@ -93,7 +93,7 @@ static NSString *run_action(AWDLAction action)
     _state = current_state();
     if (!permissionReady) {
         _lastError = _restorePending && _state != AWDLUp
-            ? @"Set up Stream Smoothing to restore awdl0." : nil;
+            ? @"Set up Stream Smoothing to restore nearby Apple connections." : nil;
         return AWDLNoChange;
     }
     AWDLAction action = awdl_action(_state, suppress, _restorePending, forceUp);
@@ -105,7 +105,7 @@ static NSString *run_action(AWDLAction action)
             [self clearRestoreMarker];
         }
         if (_state == AWDLUnavailable && (_restorePending || forceUp)) {
-            _lastError = @"awdl0 is unavailable. Try again when Wi-Fi is available.";
+            _lastError = @"Stream Smoothing is unavailable. Try again when Wi-Fi is available.";
         }
         return AWDLNoChange;
     }
@@ -131,7 +131,7 @@ static NSString *run_action(AWDLAction action)
             if (_state == (action == AWDLTakeDown ? AWDLDown : AWDLUp)) {
                 completed = action;
             } else {
-                _lastError = @"macOS changed awdl0 before the requested state could be confirmed.";
+                _lastError = @"macOS changed nearby Apple connections before the requested state could be confirmed.";
             }
         }
         if (_state == AWDLUp && (action == AWDLBringUp || newMarker)) {

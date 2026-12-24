@@ -183,9 +183,9 @@ static NSString *rule_title(AppRule rule)
     _awdlMode.target = self;
     _awdlMode.action = @selector(changeAWDLMode:);
     [_awdlMode setAccessibilityLabel:@"Stream Smoothing"];
-    add_choice(_awdlMode, @"Automatic", 0);
-    add_choice(_awdlMode, @"Pause Stream Smoothing", 1);
-    add_choice(_awdlMode, @"Keep Nearby Apple Connections Paused", 2);
+    for (NSNumber *choice in smoothing_modes()) {
+        add_choice(_awdlMode, smoothing_title(choice.integerValue), choice.integerValue);
+    }
     NSStackView *mode = [NSStackView stackViewWithViews:@[[NSTextField labelWithString:@"Stream Smoothing"], _awdlMode]];
     mode.alignment = NSLayoutAttributeCenterY;
     mode.spacing = 14;
@@ -204,7 +204,7 @@ static NSString *rule_title(AppRule rule)
     gameMode.alignment = NSLayoutAttributeCenterY;
     gameMode.spacing = 14;
     section(view, @[
-        _login, mode, note(@"Pauses nearby Apple connections to reduce stream stutter."),
+        _login, mode, note(@"Stream Smoothing pauses nearby Apple connections to reduce stutter. AirDrop may be unavailable while it’s active. Automatic follows your app rules."),
         _permission, permission, _gameModeSetupStatus, gameMode
     ]);
 }

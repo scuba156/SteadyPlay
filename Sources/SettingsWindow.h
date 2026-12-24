@@ -4,6 +4,27 @@ NS_ASSUME_NONNULL_BEGIN
 
 @class UpdateController;
 
+// These values are stored in user defaults independently of display order.
+typedef NS_ENUM(NSInteger, ControlMode) {
+    ModeAutomatic = 0,
+    ModeAllow = 1,
+    ModeKeepDown = 2
+};
+
+static inline NSArray<NSNumber *> *smoothing_modes(void)
+{
+    return @[@(ModeAutomatic), @(ModeKeepDown), @(ModeAllow)];
+}
+
+static inline NSString *smoothing_title(ControlMode mode)
+{
+    switch (mode) {
+        case ModeKeepDown: return @"Always On";
+        case ModeAllow: return @"Always Off";
+        default: return @"Automatic";
+    }
+}
+
 typedef NS_ENUM(NSInteger, AppRule) {
     AppRuleOff,
     AppRuleWhileOpen,

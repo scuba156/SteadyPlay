@@ -4,7 +4,7 @@ set -euo pipefail
 operation="$1"
 account_uid="$2"
 if [[ "$EUID" != 0 || ! "$account_uid" =~ ^[1-9][0-9]*$ ]]; then
-    echo 'Could not verify the macOS account for the AWDL rule.' >&2
+    echo 'Could not verify the macOS account for the Stream Smoothing rule.' >&2
     exit 1
 fi
 
@@ -37,7 +37,7 @@ fi
 if [[ "$operation" == remove ]]; then
     if [[ -L "$rule" || ! -f "$rule" || "$(/usr/bin/stat -f '%u' "$rule")" != 0 ]] ||
        ! printf '%s\n' "$header" "$entry" | /usr/bin/cmp -s "$rule" -; then
-        echo "The file at $rule does not match the AWDL rule SteadyPlay installs." >&2
+        echo "The file at $rule does not match the Stream Smoothing rule SteadyPlay installs." >&2
         exit 1
     fi
     /bin/rm -- "$rule"
@@ -57,14 +57,14 @@ printf '%s\n' "$header" "$entry" > "$candidate"
 
 if [[ -e "$rule" || -L "$rule" ]]; then
     if [[ -L "$rule" ]] || ! /usr/bin/cmp -s "$rule" "$candidate"; then
-        echo "A different AWDL rule already exists at $rule." >&2
+        echo "A different Stream Smoothing rule already exists at $rule." >&2
         exit 1
     fi
 else
     /bin/mv -- "$candidate" "$rule"
     if ! /usr/sbin/visudo -c; then
         /bin/rm -f -- "$rule"
-        echo 'The new AWDL rule failed validation and was removed.' >&2
+        echo 'The new Stream Smoothing rule failed validation and was removed.' >&2
         exit 1
     fi
 fi

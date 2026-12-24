@@ -50,7 +50,7 @@ NSString *awdl_configure_permission(BOOL enable)
 {
     NSURL *resource = [NSBundle.mainBundle URLForResource:@"AWDLPermissions" withExtension:@"sh"];
     if (!resource) {
-        return @"The AWDL permission script is missing from the app.";
+        return @"The Stream Smoothing permission script is missing from the app.";
     }
     NSError *error = nil;
     NSString *helper = [NSString stringWithContentsOfURL:resource encoding:NSUTF8StringEncoding error:&error];
@@ -81,5 +81,5 @@ NSString *awdl_configure_permission(BOOL enable)
     if ([output hasPrefix:@"error\n"]) {
         output = [output substringFromIndex:6];
     }
-    return output.length ? output : @"macOS could not change the AWDL permission.";
+    return output.length ? output : @"macOS could not change the Stream Smoothing permission.";
 }

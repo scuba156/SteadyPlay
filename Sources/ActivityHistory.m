@@ -79,15 +79,15 @@ static NSArray<NSString *> *removed_sources(NSDictionary<NSString *, NSString *>
     }
 
     if (action != AWDLNoChange) {
-        NSString *status = action == AWDLBringUp ? @"Nearby Apple connections restored"
-            : _state == AWDLDown ? @"Nearby Apple connections paused again" : @"Nearby Apple connections paused";
+        NSString *status = action == AWDLBringUp ? @"Stream Smoothing · Inactive"
+            : _state == AWDLDown ? @"Stream Smoothing · Reactivated" : @"Stream Smoothing · Active";
         [messages addObject:[NSString stringWithFormat:@"%@ · %@", status, reason ?: @"SteadyPlay"]];
     } else if (_state != AWDLUnavailable && state != AWDLUnavailable && _state != state) {
-        [messages addObject:state == AWDLUp ? @"Nearby Apple connections on · Observed"
-                                             : @"Nearby Apple connections paused · Observed"];
+        [messages addObject:state == AWDLUp ? @"Stream Smoothing · Inactive · Observed"
+                                             : @"Stream Smoothing · Active · Observed"];
     }
     if (error && ![error isEqualToString:_error]) {
-        [messages addObject:[@"AWDL control error · " stringByAppendingString:error]];
+        [messages addObject:[@"Stream Smoothing error · " stringByAppendingString:error]];
     }
     _state = state;
     _error = [error copy];

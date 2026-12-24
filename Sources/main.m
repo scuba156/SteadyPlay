@@ -13,12 +13,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-typedef NS_ENUM(NSInteger, ControlMode) {
-    ModeAutomatic,
-    ModeAllow,
-    ModeKeepDown
-};
-
 static NSString *const modeKey = @"Mode";
 static NSString *const steamKey = @"WatchSteam";
 static NSString *const nightjarKey = @"WatchNightjar";
@@ -195,12 +189,12 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     _statusItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     _statusItem.button.imagePosition = NSImageOnly;
     _statusItem.button.imageScaling = NSImageScaleProportionallyDown;
-    [self updateStatusButton:AWDLUnavailable label:@"SteadyPlay · Checking nearby Apple connections…"];
+    [self updateStatusButton:AWDLUnavailable label:@"SteadyPlay · Stream Smoothing · Checking…"];
     NSMenu *menu = [[NSMenu alloc] initWithTitle:@"SteadyPlay"];
     menu.autoenablesItems = NO;
     _statusItem.menu = menu;
 
-    _stateItem = [self addItem:@"Checking nearby Apple connections…" action:NULL toMenu:menu];
+    _stateItem = [self addItem:@"Stream Smoothing · Checking…" action:NULL toMenu:menu];
     _activityItem = [self addItem:@"Checking streams…" action:NULL toMenu:menu];
     _runningAppsItem = [self addItem:@"" action:NULL toMenu:menu];
     _runningAppsItem.hidden = YES;
@@ -212,15 +206,13 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     _errorItem.hidden = YES;
     [menu addItem:NSMenuItem.separatorItem];
 
-    _modeItems = @[
-        [self addItem:@"Automatic" action:@selector(selectMode:) toMenu:menu],
-        [self addItem:@"Pause Stream Smoothing" action:@selector(selectMode:) toMenu:menu],
-        [self addItem:@"Keep Nearby Apple Connections Paused" action:@selector(selectMode:) toMenu:menu]
-    ];
-    [_modeItems enumerateObjectsUsingBlock:^(NSMenuItem *item, NSUInteger index, BOOL *stop) {
-        (void)stop;
-        item.tag = (NSInteger)index;
-    }];
+    NSMutableArray *items = [NSMutableArray array];
+    for (NSNumber *mode in smoothing_modes()) {
+        NSMenuItem *item = [self addItem:smoothing_title(mode.integerValue) action:@selector(selectMode:) toMenu:menu];
+        item.tag = mode.integerValue;
+        [items addObject:item];
+    }
+    _modeItems = [items copy];
 
     [menu addItem:NSMenuItem.separatorItem];
     [self addItem:@"Settings…" action:@selector(openSettings:) toMenu:menu].keyEquivalent = @",";
@@ -278,10 +270,10 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     alert.informativeText =
         @"SteadyPlay can reduce stream stutter by temporarily pausing the nearby Apple connections used by features like AirDrop. "
         @"Regular Wi-Fi stays enabled, and AirDrop may be temporarily unavailable.\n\n"
-        @"Choose apps in Settings → Apps. SteadyPlay can pause nearby connections while those apps are open or streaming. "
-        @"It restores the connections it paused when the activity ends or you quit.\n\n"
+        @"In Automatic mode, Stream Smoothing follows the rules you choose in Settings → Apps. "
+        @"SteadyPlay restores the connections it paused when the activity ends or you quit.\n\n"
         @"Set Up Stream Smoothing asks for administrator approval so your account can run the two commands that turn "
-        @"the awdl0 interface off and back on without a password each time. Choose Later to skip setup and return to it in Settings → General.";
+        @"nearby Apple connections off and back on without a password each time. Choose Later to skip setup and return to it in Settings → General.";
     [alert addButtonWithTitle:@"Set Up Stream Smoothing"];
     [alert addButtonWithTitle:@"Later"];
     if ([alert runModal] != NSAlertFirstButtonReturn) {
@@ -328,7 +320,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
             BOOL ready = awdl_permission_ready();
             BOOL rulePresent = awdl_permission_rule_present();
             if (enable && !error && !ready) {
-                error = @"macOS could not confirm permission to turn awdl0 off and back on.";
+                error = @"macOS could not confirm permission to control Stream Smoothing.";
             }
             dispatch_async(dispatch_get_main_queue(), ^{
                 self->_permissionSetupInProgress = NO;
@@ -341,7 +333,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
                 [self applySettings];
                 if (error.length) {
                     dispatch_async(self->_worker, ^{
-                        [self->_history recordMessage:[@"AWDL permission error · " stringByAppendingString:error]];
+                        [self->_history recordMessage:[@"Stream Smoothing permission error · " stringByAppendingString:error]];
                     });
                     [self alert:enable ? @"Could not set up Stream Smoothing" : @"Could not reset Stream Smoothing permissions"
                          detail:error];
@@ -892,7 +884,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
         NSString *reason = nil;
         if (action == AWDLTakeDown) {
             if (mode == ModeKeepDown) {
-                reason = @"Keep Nearby Apple Connections Paused";
+                reason = smoothing_title(ModeKeepDown);
             } else if (activeSources.count) {
                 NSArray<NSString *> *names = [activeSources.allValues sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
                 reason = [names componentsJoinedByString:@" + "];
@@ -901,7 +893,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
             }
         } else if (action == AWDLBringUp) {
             if (forceUp) {
-                reason = @"Stream Smoothing paused";
+                reason = smoothing_title(ModeAllow);
             } else if (reset) {
                 reason = @"Watch settings changed";
             } else if (self->_lastActivityAt > 0) {
@@ -983,8 +975,13 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     trafficActivity:(NSString *)trafficActivity
               error:(NSString *)error
 {
-    NSString *label = state == AWDLUp ? @"Nearby Apple connections on"
-        : state == AWDLDown ? @"Nearby Apple connections paused" : @"Nearby connection status unavailable";
+    if (_permissionReady && [error containsString:@"sudo:"]) {
+        _permissionReady = NO;
+        [_settings refreshGeneral];
+    }
+    NSString *label = state == AWDLUnavailable ? @"Stream Smoothing · Unavailable"
+        : _permissionChecked && !_permissionReady && !_permissionSetupInProgress ? @"Stream Smoothing · Permission Required"
+        : state == AWDLDown ? @"Stream Smoothing · Active" : @"Stream Smoothing · Inactive";
     _stateItem.title = label;
     [self updateStatusButton:state label:[@"SteadyPlay · " stringByAppendingString:label]];
     _activityItem.title = activity ?: @"";
@@ -993,10 +990,6 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     _runningAppsItem.hidden = appActivity == nil;
     _trafficItem.title = trafficActivity ?: @"";
     _trafficItem.hidden = trafficActivity == nil;
-    if (_permissionReady && [error containsString:@"sudo:"]) {
-        _permissionReady = NO;
-        [_settings refreshGeneral];
-    }
     _error = error;
     _errorItem.hidden = error == nil;
 }
@@ -1013,7 +1006,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
 - (void)showError:(id)sender
 {
     (void)sender;
-    [self alert:@"SteadyPlay could not change nearby Apple connections"
+    [self alert:@"SteadyPlay could not change Stream Smoothing"
          detail:[NSString stringWithFormat:@"%@\n\nIf sudo requests a password, open Settings → General and choose Set Up Stream Smoothing.", _error]];
 }
 
