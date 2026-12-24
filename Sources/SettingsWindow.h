@@ -42,13 +42,20 @@ typedef NS_ENUM(NSInteger, AppRule) {
 @property(nonatomic) AppRule gameModeRule;
 @end
 
+typedef NS_ENUM(NSInteger, GameModeSetupState) {
+    GameModeUnsupported,
+    GameModeChecking,
+    GameModeSetupRequired,
+    GameModeReady
+};
+
 @protocol SettingsActions <NSObject>
 - (NSArray<SettingsApp *> *)settingsApps;
 - (NSDictionary<NSString *, NSString *> *)availableRunningApps;
 - (void)addSettingsApp:(NSString *)identifier name:(NSString *)name;
 - (void)removeSettingsApp:(SettingsApp *)app;
 - (void)setRule:(AppRule)rule forApp:(SettingsApp *)app gameMode:(BOOL)gameMode;
-- (BOOL)gameModeAvailable;
+- (GameModeSetupState)gameModeSetupState;
 - (NSArray<NSString *> *)selectedProcessesForApp:(NSString *)identifier;
 - (void)setSelectedProcesses:(NSArray<NSString *> *)paths forApp:(NSString *)identifier;
 - (nullable NSNumber *)trafficSampleForApp:(NSString *)identifier;
@@ -61,7 +68,6 @@ typedef NS_ENUM(NSInteger, AppRule) {
 - (void)offerPermissionSetup:(nullable id)sender;
 - (BOOL)canResetAWDLPermissions;
 - (void)offerPermissionReset:(nullable id)sender;
-- (NSString *)gameModeSetupStatus;
 - (BOOL)canSetUpGameMode;
 - (void)offerGameModeSetup:(nullable id)sender;
 - (void)chooseGameModeHelper:(nullable id)sender;

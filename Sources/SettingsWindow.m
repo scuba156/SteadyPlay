@@ -164,9 +164,12 @@ static NSString *rule_title(AppRule rule)
 
 - (NSString *)gameModeAvailabilityText
 {
-    return [_actions gameModeAvailable]
-        ? @"Steam, Nightjar and Moonlight have built-in detection. Other clients use incoming traffic."
-        : @"Set up Game Mode in General on an Apple silicon Mac with macOS 14 or later.";
+    switch ([_actions gameModeSetupState]) {
+        case GameModeUnsupported: return @"Game Mode is unavailable. It requires Apple silicon and macOS 14 or later.";
+        case GameModeChecking: return @"Checking Game Mode setup…";
+        case GameModeSetupRequired: return @"To control Game Mode, choose Set Up Game Mode in General.";
+        case GameModeReady: return @"Steam, Nightjar and Moonlight have built-in detection. Other apps use network detection.";
+    }
 }
 
 - (void)refreshGameModeAvailability
@@ -179,7 +182,7 @@ static NSString *rule_title(AppRule rule)
 {
     _generalTab = [self addTab:@"General"];
     NSView *view = _generalTab.view;
-    _login = [NSButton checkboxWithTitle:@"Open at Login" target:_actions action:@selector(toggleLogin:)];
+    _login = [NSButton checkboxWithTitle:@"Launch SteadyPlay at Login" target:_actions action:@selector(toggleLogin:)];
 
     _awdlMode = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     _awdlMode.target = self;
@@ -193,15 +196,16 @@ static NSString *rule_title(AppRule rule)
     mode.spacing = 14;
     _permission = note(@"Checking Stream Smoothing permissions…");
     _setUp = [NSButton buttonWithTitle:@"Set Up Stream Smoothing…" target:_actions action:@selector(offerPermissionSetup:)];
-    _resetAWDL = [NSButton buttonWithTitle:@"Reset Stream Smoothing Permissions…" target:_actions action:@selector(offerPermissionReset:)];
+    _resetAWDL = [NSButton buttonWithTitle:@"Remove Stream Smoothing Permissions…" target:_actions action:@selector(offerPermissionReset:)];
     NSStackView *permission = [NSStackView stackViewWithViews:@[_setUp, _resetAWDL]];
     permission.alignment = NSLayoutAttributeCenterY;
     permission.spacing = 14;
     _gameModeSetupStatus = note(@"Checking Game Mode setup…");
     _setUpGameMode = [NSButton buttonWithTitle:@"Set Up Game Mode…"
                                        target:_actions action:@selector(offerGameModeSetup:)];
-    _importGameModeHelper = [NSButton buttonWithTitle:@"Import Game Mode Helper…"
+    _importGameModeHelper = [NSButton buttonWithTitle:@"Import from File…"
                                               target:_actions action:@selector(chooseGameModeHelper:)];
+    _importGameModeHelper.toolTip = @"Choose an Apple-signed gamepolicyctl file to control Game Mode.";
     NSStackView *gameMode = [NSStackView stackViewWithViews:@[_setUpGameMode, _importGameModeHelper]];
     gameMode.alignment = NSLayoutAttributeCenterY;
     gameMode.spacing = 14;
@@ -306,13 +310,15 @@ static NSString *rule_title(AppRule rule)
 {
     NSInteger status = [_actions loginStatus];
     _login.state = status == SMAppServiceStatusEnabled ? NSControlStateValueOn : NSControlStateValueOff;
-    _login.title = status == SMAppServiceStatusRequiresApproval ? @"Allow Open at Login…" : @"Open at Login";
+    _login.title = status == SMAppServiceStatusRequiresApproval ? @"Allow SteadyPlay to Launch at Login…" : @"Launch SteadyPlay at Login";
     [_awdlMode selectItemWithTag:[_actions awdlMode]];
     _permission.stringValue = [_actions awdlPermissionStatus];
     _setUp.enabled = [_actions canSetUpAWDL];
     _resetAWDL.enabled = [_actions canResetAWDLPermissions];
-    _gameModeSetupStatus.stringValue = [_actions gameModeSetupStatus];
-    _setUpGameMode.title = [_actions gameModeAvailable] ? @"Check Game Mode Setup…" : @"Set Up Game Mode…";
+    GameModeSetupState setup = [_actions gameModeSetupState];
+    _gameModeSetupStatus.stringValue = setup == GameModeReady ? @"Game Mode control is ready."
+        : setup == GameModeSetupRequired ? @"Game Mode · Setup Required" : [self gameModeAvailabilityText];
+    _setUpGameMode.title = setup == GameModeReady ? @"Check Game Mode Setup…" : @"Set Up Game Mode…";
     _setUpGameMode.enabled = [_actions canSetUpGameMode];
     _importGameModeHelper.enabled = _setUpGameMode.enabled;
 }
@@ -409,8 +415,12 @@ static NSString *rule_title(AppRule rule)
     popup.target = self;
     popup.action = gameMode ? @selector(changeGameModeRule:) : @selector(changeAWDLRule:);
     [popup setAccessibilityLabel:[NSString stringWithFormat:@"%@, %@", column.title, app.name]];
-    if (gameMode && ![_actions gameModeAvailable]) {
-        add_choice(popup, @"Unavailable", AppRuleOff);
+    GameModeSetupState setup = [_actions gameModeSetupState];
+    if (gameMode && setup != GameModeReady) {
+        NSString *title = setup == GameModeUnsupported ? @"Unavailable"
+            : setup == GameModeChecking ? @"Checking…" : @"Setup Required";
+        add_choice(popup, title, AppRuleOff);
+        popup.toolTip = [self gameModeAvailabilityText];
         popup.enabled = NO;
         return popup;
     }

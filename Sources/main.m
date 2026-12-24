@@ -297,11 +297,11 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     _permissionSetupInProgress = YES;
     [_settings refreshGeneral];
     NSAlert *alert = [NSAlert new];
-    alert.messageText = @"Reset Stream Smoothing permissions?";
+    alert.messageText = @"Remove Stream Smoothing permissions?";
     alert.informativeText = @"SteadyPlay will restore nearby Apple connections if it paused them, then ask for administrator approval "
         @"to remove the permission rule it added for your account. Permissions from other rules on this Mac still apply.";
     [alert addButtonWithTitle:@"Cancel"];
-    [alert addButtonWithTitle:@"Reset Permissions"];
+    [alert addButtonWithTitle:@"Remove Permissions"];
     if ([alert runModal] == NSAlertSecondButtonReturn) {
         [self changeAWDLPermission:NO completion:nil];
     } else {
@@ -335,7 +335,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
                     dispatch_async(self->_worker, ^{
                         [self->_history recordMessage:[@"Stream Smoothing permission error · " stringByAppendingString:error]];
                     });
-                    [self alert:enable ? @"Could not set up Stream Smoothing" : @"Could not reset Stream Smoothing permissions"
+                    [self alert:enable ? @"Could not set up Stream Smoothing" : @"Could not remove Stream Smoothing permissions"
                          detail:error];
                 }
                 if (completion) {
@@ -416,13 +416,13 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
             [self->_settings refreshGameModeAvailability];
             if (!offer) {
                 if (!available) {
-                    [self alert:@"Game Mode Setup Needed"
+                    [self alert:@"Game Mode Setup Required"
                          detail:@"SteadyPlay uses Apple’s gamepolicyctl tool to enable Game Mode for the apps and streams "
                                 @"you choose. Game Mode can reduce Bluetooth controller latency.\n\n"
                                 @"In Settings → General, choose Set Up Game Mode to use a compatible Xcode installation "
-                                @"or Import Game Mode Helper to select an Apple-signed gamepolicyctl file."];
+                                @"or Import from File to select an Apple-signed gamepolicyctl file."];
                 } else if (!launch) {
-                    [self alert:@"Game Mode Is Ready" detail:@"SteadyPlay can use the verified local Game Mode helper."];
+                    [self alert:@"Game Mode Control Is Ready" detail:@"SteadyPlay can use the verified local Game Mode helper."];
                 }
                 [self finishGameModeSetupAtLaunch:launch];
                 return;
@@ -605,9 +605,15 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
     [self applySettings];
 }
 
-- (BOOL)gameModeAvailable
+- (GameModeSetupState)gameModeSetupState
 {
-    return _gameModeControl.available;
+    if (!_gameModeSupported) {
+        return GameModeUnsupported;
+    }
+    if (_gameModeSetupInProgress || !_gameModeSetupChecked) {
+        return GameModeChecking;
+    }
+    return _gameModeControl.available ? GameModeReady : GameModeSetupRequired;
 }
 
 - (NSArray<NSString *> *)selectedProcessesForApp:(NSString *)identifier
@@ -669,17 +675,6 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
            !_permissionSetupInProgress && !_gameModeSetupInProgress;
 }
 
-- (NSString *)gameModeSetupStatus
-{
-    if (!_gameModeSupported) {
-        return @"Game Mode requires Apple silicon and macOS 14 or later.";
-    }
-    if (_gameModeSetupInProgress || !_gameModeSetupChecked) {
-        return @"Checking Game Mode setup…";
-    }
-    return self.gameModeAvailable ? @"Game Mode is ready." : @"Game Mode needs setup.";
-}
-
 - (BOOL)canSetUpGameMode
 {
     return !_quitting && _permissionChecked && !_permissionSetupInProgress && !_gameModeSetupInProgress &&
@@ -727,7 +722,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
         ? [service unregisterAndReturnError:&error]
         : [service registerAndReturnError:&error];
     if (!changed && service.status != SMAppServiceStatusRequiresApproval) {
-        [self alert:@"Open at Login could not be changed" detail:error.localizedDescription];
+        [self alert:@"Could not change whether SteadyPlay launches at login" detail:error.localizedDescription];
     }
     [self updateMenuSettings];
 }
