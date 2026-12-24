@@ -413,7 +413,8 @@ static NSString *rule_title(AppRule rule)
         return popup;
     }
     for (AppRule choice = AppRuleOff; choice <= AppRuleWhileStreaming; choice++) {
-        add_choice(popup, rule_title(choice), choice);
+        NSString *title = gameMode && choice == AppRuleOff ? @"macOS Default" : rule_title(choice);
+        add_choice(popup, title, choice);
     }
     if (!gameMode && app.hasBuiltInDetection) {
         add_choice(popup, rule_title(AppRuleTraffic), AppRuleTraffic);
@@ -422,6 +423,10 @@ static NSString *rule_title(AppRule rule)
         }
     }
     [popup selectItemWithTag:rule];
+    if (gameMode && rule == AppRuleOff) {
+        popup.toolTip = @"SteadyPlay leaves Game Mode up to macOS for this app.";
+        return popup;
+    }
     popup.toolTip = app.hasBuiltInDetection
         ? @"While Streaming uses the app’s built-in detector when available."
         : @"While Streaming uses incoming traffic from the app and its helpers.";
