@@ -9,7 +9,7 @@
 
 static NSTextField *note(NSString *text)
 {
-    NSTextField *label = [NSTextField labelWithString:text];
+    NSTextField *label = [NSTextField wrappingLabelWithString:text];
     label.textColor = NSColor.secondaryLabelColor;
     return label;
 }
@@ -43,9 +43,9 @@ static NSString *rule_title(AppRule rule)
         case AppRuleOff: return @"Off";
         case AppRuleWhileOpen: return @"While Open";
         case AppRuleWhileStreaming: return @"While Streaming";
-        case AppRuleTraffic: return @"While Streaming (Traffic)";
+        case AppRuleTraffic: return @"While Streaming (Network Detection)";
         case AppRuleBuiltInAndOpen: return @"While Open + App Detection";
-        case AppRuleBuiltInAndTraffic: return @"App Detection + Traffic";
+        case AppRuleBuiltInAndTraffic: return @"App Detection + Network Detection";
     }
 }
 
@@ -91,7 +91,7 @@ static NSString *rule_title(AppRule rule)
         _updates = updates;
         window.title = @"SteadyPlay Settings";
         window.delegate = self;
-        window.minSize = NSMakeSize(708, 420);
+        window.minSize = NSMakeSize(748, 454);
         window.releasedWhenClosed = NO;
         window.tabbingMode = NSWindowTabbingModeDisallowed;
         [window center];
@@ -131,7 +131,7 @@ static NSString *rule_title(AppRule rule)
     _table.columnAutoresizingStyle = NSTableViewFirstColumnOnlyAutoresizingStyle;
     [_table setAccessibilityLabel:@"App rules"];
     NSArray<NSString *> *titles = @[@"App", @"Stream Smoothing", @"Game Mode"];
-    NSArray<NSNumber *> *widths = @[@180, @224, @174];
+    NSArray<NSNumber *> *widths = @[@180, @284, @158];
     for (NSUInteger index = 0; index < titles.count; index++) {
         NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:titles[index]];
         column.title = titles[index];
@@ -146,16 +146,18 @@ static NSString *rule_title(AppRule rule)
     scroll.hasVerticalScroller = YES;
     scroll.documentView = _table;
     NSButton *add = [NSButton buttonWithTitle:@"Add App…" target:self action:@selector(showAddMenu:)];
-    _removeButton = [NSButton buttonWithTitle:@"Remove App" target:self action:@selector(removeSelectedApp:)];
-    _processesButton = [NSButton buttonWithTitle:@"Processes…" target:self action:@selector(showProcesses:)];
+    _removeButton = [NSButton buttonWithTitle:@"Remove from List" target:self action:@selector(removeSelectedApp:)];
+    _processesButton = [NSButton buttonWithTitle:@"Monitored Processes…" target:self action:@selector(showProcesses:)];
     NSStackView *buttons = [NSStackView stackViewWithViews:@[add, _removeButton, _processesButton]];
     buttons.spacing = 8;
-    NSTextField *help = note(@"While Open acts whenever the app runs. While Streaming waits for a session.");
+    NSTextField *help = note(@"While Open activates the feature whenever the app is running. While Streaming activates it only when SteadyPlay detects a stream. macOS Default lets macOS manage Game Mode.");
     _gameModeAvailability = note([self gameModeAvailabilityText]);
     NSStackView *layout = section(view, @[scroll, buttons, help, _gameModeAvailability]);
     [NSLayoutConstraint activateConstraints:@[
         [scroll.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
-        [scroll.heightAnchor constraintGreaterThanOrEqualToConstant:200],
+        [scroll.heightAnchor constraintGreaterThanOrEqualToConstant:180],
+        [help.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
+        [_gameModeAvailability.widthAnchor constraintEqualToAnchor:layout.widthAnchor],
         [layout.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-18]
     ]];
 }
@@ -427,9 +429,9 @@ static NSString *rule_title(AppRule rule)
         popup.toolTip = @"SteadyPlay leaves Game Mode up to macOS for this app.";
         return popup;
     }
-    popup.toolTip = app.hasBuiltInDetection
+    popup.toolTip = app.hasBuiltInDetection && rule != AppRuleTraffic && rule != AppRuleBuiltInAndTraffic
         ? @"While Streaming uses the app’s built-in detector when available."
-        : @"While Streaming uses incoming traffic from the app and its helpers.";
+        : @"Network detection estimates when you’re streaming from incoming traffic for the monitored processes.";
     return popup;
 }
 
@@ -469,7 +471,7 @@ static NSString *rule_title(AppRule rule)
 - (void)showAddMenu:(NSButton *)sender
 {
     NSMenu *menu = [NSMenu new];
-    NSMenuItem *choose = [menu addItemWithTitle:@"Choose Application…" action:@selector(chooseApp:) keyEquivalent:@""];
+    NSMenuItem *choose = [menu addItemWithTitle:@"Browse Applications…" action:@selector(chooseApp:) keyEquivalent:@""];
     choose.target = self;
     [menu addItem:NSMenuItem.separatorItem];
     NSDictionary<NSString *, NSString *> *apps = [_actions availableRunningApps];
@@ -554,8 +556,8 @@ static NSString *rule_title(AppRule rule)
     }];
 
     NSAlert *alert = [NSAlert new];
-    alert.messageText = [NSString stringWithFormat:@"%@ Processes", app.name];
-    alert.informativeText = @"Select which processes count for traffic-based detection. With every box clear, SteadyPlay watches all app processes.";
+    alert.messageText = [NSString stringWithFormat:@"Monitored Processes for %@", app.name];
+    alert.informativeText = @"Choose which processes SteadyPlay uses for network detection. Leave all boxes unchecked to monitor every process it finds for this app.";
     if (!sorted.count) {
         alert.informativeText = [alert.informativeText stringByAppendingString:
             @"\n\nOpen the app and start a stream if needed, then reopen this list to find its helpers."];
