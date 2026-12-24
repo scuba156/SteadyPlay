@@ -33,7 +33,7 @@ AirDrop and other Apple peer-to-peer features may be unavailable while nearby Ap
 
 On an Apple silicon Mac with macOS 14 or later, open **Settings → Apps** and use the **Game Mode** column. If you see **Setup Required**, open **Settings → General** and choose **Set Up Game Mode…** or **Import from File…**. **Unavailable** means this Mac or macOS version does not support Game Mode control. Each app starts with **macOS Default**. SteadyPlay leaves Game Mode up to macOS for that app. Other apps’ rules still apply. Choose **While Streaming** to use the Steam Remote Play, Nightjar or Moonlight detector where available. Other apps and unavailable detectors use the shared traffic sampler. Choose **While Open** to use the client’s running state. These choices work independently of Stream Smoothing.
 
-SteadyPlay restores the previous Game Mode policy after the last qualifying app or stream ends or when you quit. Reopen SteadyPlay after a force-quit so it can recover any pending restoration. If you change the system policy during an override, SteadyPlay lets that change take effect for the rest of the session. The menu shows Game Mode status or an error.
+SteadyPlay restores the previous Game Mode policy after the last qualifying app or stream ends or when you quit. Reopen SteadyPlay after a force-quit so it can recover any pending restoration. If you change the system policy during an override, SteadyPlay lets that change take effect for the rest of the session. The menu shows **Game Mode · Active** when SteadyPlay confirms Game Mode is on for a matching rule. **Manually Overridden** means SteadyPlay detected a change outside the app and will leave it in place for the rest of the session.
 
 ## Updates
 

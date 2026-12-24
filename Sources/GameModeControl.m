@@ -183,14 +183,14 @@ static NSString *policy_argument(GameModePolicy policy)
         switch (game_mode_action(requested, _suspended, _saved, current)) {
             case GameModeForceOn:
                 if ([self savePolicy:current] && [self setPolicy:GameModePolicyOn]) {
-                    activity = [@"Game Mode enabled · " stringByAppendingString:[apps componentsJoinedByString:@" + "]];
+                    activity = [@"Game Mode · Active · " stringByAppendingString:[apps componentsJoinedByString:@" + "]];
                 }
                 break;
             case GameModeRestore: {
                 GameModePolicy previous = _saved;
                 if ([self setPolicy:previous] && [self forgetPolicy]) {
-                    activity = previous == GameModePolicyOff ? @"Game Mode restored · Forced off"
-                        : @"Game Mode restored · Automatic";
+                    activity = previous == GameModePolicyOff ? @"Game Mode restored to previous setting · Always Off"
+                        : @"Game Mode returned to macOS control";
                 }
                 break;
             }
@@ -205,9 +205,9 @@ static NSString *policy_argument(GameModePolicy policy)
     }
     if (requested && !_lastError) {
         if (_suspended) {
-            _statusText = @"Game Mode · Paused for this session";
+            _statusText = @"Game Mode · Manually Overridden";
         } else if (_observed == GameModePolicyOn) {
-            _statusText = [@"Game Mode · On · " stringByAppendingString:[apps componentsJoinedByString:@" + "]];
+            _statusText = [@"Game Mode · Active · " stringByAppendingString:[apps componentsJoinedByString:@" + "]];
         } else {
             _statusText = @"Game Mode · Checking";
         }
