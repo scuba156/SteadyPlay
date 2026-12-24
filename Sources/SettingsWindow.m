@@ -243,9 +243,9 @@ static NSString *rule_title(AppRule rule)
     NSTextField *installedVersion = note([NSString stringWithFormat:@"Installed version: %@", version ?: @"Unknown"]);
     _automaticUpdates = [NSButton checkboxWithTitle:@"Check for updates automatically"
                                              target:self action:@selector(changeAutomaticUpdates:)];
-    _prereleases = [NSButton checkboxWithTitle:@"Include pre-releases"
+    _prereleases = [NSButton checkboxWithTitle:@"Include Beta and Pre-release Versions"
                                         target:self action:@selector(changePrereleases:)];
-    _checkNow = [NSButton buttonWithTitle:@"Check Now" target:_updates action:@selector(checkNow:)];
+    _checkNow = [NSButton buttonWithTitle:@"Check for Updates" target:_updates action:@selector(checkNow:)];
     _updateStatus = note(@"");
     _updateStatus.lineBreakMode = NSLineBreakByTruncatingTail;
     NSStackView *stack = section(view, @[
