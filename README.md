@@ -15,6 +15,7 @@ The app is ad-hoc signed. If macOS blocks it because it cannot verify the develo
 ## Use
 
 - A **wireless controller** means Stream Smoothing is inactive. A **slashed controller** means it’s active. A **circled question mark** means the status is unavailable.
+- **Stream Detected** lists streams detected for either feature. An app running under **While Open** alone does not count as a stream.
 - **Automatic** (default) follows your Stream Smoothing rules in Settings → Apps.
 - **Always On** keeps Stream Smoothing active while SteadyPlay runs. **Always Off** turns it off and restores nearby Apple connections. Both override app rules until you change modes. Game Mode follows its own rules.
 - SteadyPlay restores connections it paused after the last qualifying app or stream ends. Dedicated detectors have about three seconds of grace. Traffic-based detection also has a quiet period before the stream clears.

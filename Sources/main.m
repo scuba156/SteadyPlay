@@ -34,18 +34,18 @@ static NSString *restore_awdl_before_permission_removal(AWDLControl *control)
 static NSDictionary<NSString *, NSString *> *built_in_apps(void)
 {
     return @{
-        @"com.valvesoftware.steam": @"Steam",
-        @"io.github.ramazankara.nightjar.macos": @"Nightjar",
+        steamBundleID: @"Steam",
+        nightjarBundleID: @"Nightjar",
         moonlightBundleID: @"Moonlight"
     };
 }
 
 static NSString *built_in_preference(NSString *identifier)
 {
-    if ([identifier isEqualToString:@"com.valvesoftware.steam"]) {
+    if ([identifier isEqualToString:steamBundleID]) {
         return steamKey;
     }
-    if ([identifier isEqualToString:@"io.github.ramazankara.nightjar.macos"]) {
+    if ([identifier isEqualToString:nightjarBundleID]) {
         return nightjarKey;
     }
     return [identifier isEqualToString:moonlightBundleID] ? moonlightKey : nil;
@@ -814,6 +814,8 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
         NSMutableDictionary<NSString *, NSString *> *gameModeApps =
             [running_watched_apps(apps, gameMode[runningWatchKey]) mutableCopy];
         NSMutableDictionary<NSString *, NSString *> *gameTraffic = [NSMutableDictionary dictionary];
+        // Combine stream detections for the menu only. Each feature keeps its own triggers.
+        NSMutableDictionary<NSString *, NSString *> *streams = [NSMutableDictionary dictionary];
         if (gameStreaming.count) {
             for (NSRunningApplication *app in apps) {
                 NSString *identifier = app.bundleIdentifier;
@@ -823,6 +825,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
                 StreamLogStatus status = stream_status(app, self->_monitor, steamValid);
                 if (status == StreamLogStreaming) {
                     gameModeApps[identifier] = gameStreaming[identifier];
+                    streams[identifier] = gameStreaming[identifier];
                 } else if (status == StreamLogUnavailable) {
                     gameTraffic[identifier] = gameStreaming[identifier];
                 }
@@ -835,6 +838,7 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
                                                        watchedApps:trafficRules
                                                   selectedProcesses:selected];
         NSMutableDictionary<NSString *, NSString *> *trafficApps = [NSMutableDictionary dictionary];
+        [streams addEntriesFromDictionary:detectedTraffic];
         for (NSString *identifier in detectedTraffic) {
             if (awdlTrafficRules[identifier]) {
                 trafficApps[identifier] = awdlTrafficRules[identifier];
@@ -859,22 +863,21 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
         AWDLState state = self->_control.state;
         NSString *error = permissionChanging ? nil : self->_control.lastError;
 
-        NSMutableArray<NSString *> *sources = [NSMutableArray arrayWithCapacity:3];
         NSMutableDictionary<NSString *, NSString *> *activeSources = [runningApps mutableCopy];
         for (NSString *identifier in trafficApps) {
-            activeSources[identifier] = [trafficApps[identifier] stringByAppendingString:@" (stream traffic)"];
+            activeSources[identifier] = [trafficApps[identifier] stringByAppendingString:@" (network detection)"];
         }
         if (steam) {
-            [sources addObject:@"Steam Remote Play"];
-            activeSources[@"Steam Remote Play stream"] = sources.lastObject;
+            streams[steamBundleID] = @"Steam Remote Play";
+            activeSources[@"Steam Remote Play stream"] = @"Steam Remote Play";
         }
         if (nightjar) {
-            [sources addObject:@"Nightjar"];
-            activeSources[@"Nightjar stream"] = sources.lastObject;
+            streams[nightjarBundleID] = @"Nightjar";
+            activeSources[@"Nightjar stream"] = @"Nightjar";
         }
         if (moonlight) {
-            [sources addObject:@"Moonlight"];
-            activeSources[@"Moonlight stream"] = sources.lastObject;
+            streams[moonlightBundleID] = @"Moonlight";
+            activeSources[@"Moonlight stream"] = @"Moonlight";
         }
         NSString *reason = nil;
         if (action == AWDLTakeDown) {
@@ -901,21 +904,17 @@ static StreamLogStatus stream_status(NSRunningApplication *app, StreamMonitor *m
 
         NSString *appActivity = running.count
             ? [@"Watched apps running · " stringByAppendingString:[running componentsJoinedByString:@" + "]] : nil;
-        NSString *trafficActivity = nil;
-        if (trafficApps.count) {
-            NSArray<NSString *> *names = [trafficApps.allValues sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
-            trafficActivity = [@"Stream traffic · " stringByAppendingString:[names componentsJoinedByString:@" + "]];
-        } else if (trafficRules.count && self->_trafficMonitor.unavailable) {
-            trafficActivity = @"Stream traffic data unavailable";
-        }
+        NSString *trafficActivity = trafficRules.count && self->_trafficMonitor.unavailable
+            ? @"Network detection unavailable" : nil;
         NSString *activity = appActivity || trafficActivity ? nil : @"No stream detected";
-        if (sources.count) {
-            activity = [@"Streaming · " stringByAppendingString:[sources componentsJoinedByString:@" + "]];
+        if (streams.count) {
+            NSArray *names = [streams.allValues sortedArrayUsingSelector:@selector(localizedStandardCompare:)];
+            activity = [@"Stream Detected · " stringByAppendingString:[names componentsJoinedByString:@" + "]];
         } else if (watchNightjar && nightjarStatus == StreamLogUnavailable) {
             activity = @"Nightjar log unavailable";
         } else if (watchMoonlight && moonlightStatus == StreamLogUnavailable && !trafficApps[moonlightBundleID] &&
                    !runningApps[moonlightBundleID]) {
-            activity = @"Moonlight log unavailable · Watching traffic";
+            activity = @"Moonlight log unavailable · Using network detection";
         } else if (watchSteam && !steamValid) {
             activity = @"Steam process status unavailable";
         }

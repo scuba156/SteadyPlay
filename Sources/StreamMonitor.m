@@ -15,16 +15,18 @@ typedef struct {
     uint64_t microseconds;
 } ProcessIdentity;
 
+NSString *const steamBundleID = @"com.valvesoftware.steam";
+NSString *const nightjarBundleID = @"io.github.ramazankara.nightjar.macos";
 NSString *const moonlightBundleID = @"com.moonlight-stream.Moonlight";
 
 static BOOL is_steam(NSRunningApplication *app)
 {
-    return [app.bundleIdentifier isEqualToString:@"com.valvesoftware.steam"];
+    return [app.bundleIdentifier isEqualToString:steamBundleID];
 }
 
 static BOOL is_nightjar(NSRunningApplication *app)
 {
-    return [app.bundleIdentifier.lowercaseString isEqualToString:@"io.github.ramazankara.nightjar.macos"] ||
+    return [app.bundleIdentifier.lowercaseString isEqualToString:nightjarBundleID] ||
            [app.executableURL.path.lowercaseString hasSuffix:@"/nightjar.app/contents/macos/nightjar"];
 }
 

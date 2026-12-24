@@ -2,6 +2,8 @@
 
 @class NSRunningApplication;
 
+extern NSString *const steamBundleID;
+extern NSString *const nightjarBundleID;
 extern NSString *const moonlightBundleID;
 typedef NS_ENUM(NSInteger, StreamClient) {
     StreamClientOther,
