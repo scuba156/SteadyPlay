@@ -609,13 +609,18 @@ static NSString *rule_title(AppRule rule)
     }];
 
     NSAlert *alert = [NSAlert new];
-    alert.messageText = [NSString stringWithFormat:@"Monitored Processes for %@", app.name];
-    alert.informativeText = @"Choose which processes SteadyPlay uses for network detection. Leave all boxes unchecked to monitor every process it finds for this app.";
-    if (!sorted.count) {
-        alert.informativeText = [alert.informativeText stringByAppendingString:
-            @"\n\nOpen the app and start a stream if needed, then reopen this list to find its helpers."];
+    if (!running.count) {
+        alert.messageText = [NSString stringWithFormat:@"No running processes detected for %@", app.name];
+        alert.informativeText = @"Open the app, start a stream if needed, then reopen Monitored Processes.";
+        if (selected.count) {
+            alert.informativeText = [alert.informativeText stringByAppendingString:
+                @"\n\nOnly saved selections are shown below. Clear all selections to monitor all processes when the app runs."];
+        }
+    } else {
+        alert.messageText = [NSString stringWithFormat:@"Monitored Processes for %@", app.name];
+        alert.informativeText = @"Choose which processes SteadyPlay uses for network detection. Leave all boxes unchecked to monitor every process it finds for this app.";
     }
-    NSNumber *sample = [_actions trafficSampleForApp:app.identifier];
+    NSNumber *sample = running.count ? [_actions trafficSampleForApp:app.identifier] : nil;
     if (sample) {
         alert.informativeText = [alert.informativeText stringByAppendingFormat:
             @"\n\nLatest traffic sample: %.1f KiB received.", sample.doubleValue / 1024.0];
@@ -636,7 +641,7 @@ static NSString *rule_title(AppRule rule)
             NSString *name = path.lastPathComponent;
             NSString *title = [names countForObject:name] > 1 ? path : name;
             if (![running containsObject:path]) {
-                title = [title stringByAppendingString:@" (closed)"];
+                title = [title stringByAppendingString:@" (not running)"];
             }
             NSButton *choice = [NSButton checkboxWithTitle:title target:nil action:NULL];
             choice.toolTip = path;
