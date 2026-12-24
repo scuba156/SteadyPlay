@@ -14,6 +14,20 @@ static NSTextField *note(NSString *text)
     return label;
 }
 
+// Let the table size the cell while the control keeps its intrinsic height.
+static NSTableCellView *centered_cell(NSControl *control)
+{
+    NSTableCellView *cell = [[NSTableCellView alloc] initWithFrame:NSZeroRect];
+    control.translatesAutoresizingMaskIntoConstraints = NO;
+    [cell addSubview:control];
+    [NSLayoutConstraint activateConstraints:@[
+        [control.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:3],
+        [control.trailingAnchor constraintEqualToAnchor:cell.trailingAnchor constant:-3],
+        [control.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor]
+    ]];
+    return cell;
+}
+
 static NSStackView *section(NSView *view, NSArray<NSView *> *content)
 {
     NSStackView *stack = [NSStackView stackViewWithViews:content];
@@ -407,7 +421,9 @@ static NSString *rule_title(AppRule rule)
         NSTextField *label = [NSTextField labelWithString:app.name];
         label.lineBreakMode = NSLineBreakByTruncatingTail;
         label.toolTip = app.identifier;
-        return label;
+        NSTableCellView *cell = centered_cell(label);
+        cell.textField = label;
+        return cell;
     }
     BOOL gameMode = column == table.tableColumns[2];
     AppRule rule = gameMode ? app.gameModeRule : app.awdlRule;
